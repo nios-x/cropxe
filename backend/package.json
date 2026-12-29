@@ -5,6 +5,7 @@
   "type": "module",
   "main": "index.ts",
   "scripts": {
+    "build": "npm ci --include=dev --prefix ../frontend && npm run build --prefix ../frontend",
     "dev": "node --watch index.ts",
     "start": "node index.ts",
     "typecheck": "tsc",
