@@ -9,7 +9,7 @@ const VOLUME_KEY = 'cropxey-volume'
 const HEARING = 130
 const MAX_VOICES = 60
 /** On slow devices. */
-const FEW_VOICES = 18
+const FEW_VOICES = 10
 
 /**
  * Every sound in the game, synthesised from oscillators and noise. Sounds with a position are
@@ -304,10 +304,6 @@ class GameAudio {
     out.gain.value = gain
     let end: AudioNode = out
     if (at) {
-      // Air swallows high notes over distance
-      const air = context.createBiquadFilter()
-      air.type = 'lowpass'
-      air.frequency.value = 18000 * Math.exp(-distance / 38) + 500
       const panner = context.createPanner()
       panner.panningModel = cheap ? 'equalpower' : 'HRTF'
       panner.distanceModel = 'inverse'
@@ -316,7 +312,14 @@ class GameAudio {
       panner.positionX.value = at.x
       panner.positionY.value = at.y
       panner.positionZ.value = at.z
-      end = out.connect(air).connect(panner)
+      if (!cheap) {
+        // Air swallows high notes over distance
+        const air = context.createBiquadFilter()
+        air.type = 'lowpass'
+        air.frequency.value = 18000 * Math.exp(-distance / 38) + 500
+        end = out.connect(air)
+      }
+      end = end.connect(panner)
     }
     end.connect(this.master)
     if (echo && !cheap) end.connect(this.echo)

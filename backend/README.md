@@ -66,7 +66,8 @@ No keys are needed. Accounts are lost at every deploy, unless you add a disk (a 
 - Modes, zones and rounds are in `frontend/src/shared/modes.ts`, guns and their magazines
   in `weapons.ts` next to it.
 - The agents are sculpted by code: change `frontend/tools/agents.mjs` and run
-  `node tools/agents.mjs all` in `frontend/` to build `public/agents.glb` and `agents-near.glb`.
+  `node tools/agents.mjs all` in `frontend/` to build `public/agents.glb` and `agents-near.glb`. Then run
+  `node tools/lite.mjs` for `agents-lite.glb`, the simple ones for a distance and Low graphics.
 - Phones and weak computers start on low graphics, which has none of the shaders
   (`frontend/src/settings.ts`).
 
