@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildingAt, buildingShapes } from './shared/buildings'
 import { isCollisionHelper, mapToWorld } from './shared/playerPhysics'
 import { applyEnvironmentShader, createCloudMaterial, createOcean, createSimpleSea, createSky } from './environment'
+import { LiteScenery } from './lite'
 
 const CELL = 80 // merge scenery in square chunks, so off-screen parts can still be skipped
 const GRASS = /^GrassMat(Dry|Teal)?$/
@@ -14,12 +15,10 @@ const REPLACED = /Skybox|RI?ngMat/i
 const GROUND_MESH = 'Topdown1Ground_collider_Default_Material_0'
 
 /**
- * `simple` leaves out every custom shader, and the grass, for slow devices.
- *
  * Rebuilds the map as a few large meshes. The file has about 2,000 separate ones, and drawing
  * them one at a time was what limited the frame rate.
  */
-export function buildScenery(map: THREE.Object3D, position: THREE.Vector3Tuple, simple: boolean) {
+export function buildScenery(map: THREE.Object3D, position: THREE.Vector3Tuple) {
   const toWorld = mapToWorld(map, position)
   const chunks = new Map<string, { material: THREE.Material; parts: THREE.BufferGeometry[] }>()
   const center = new THREE.Vector3()
@@ -29,7 +28,6 @@ export function buildScenery(map: THREE.Object3D, position: THREE.Vector3Tuple, 
     const material = object.material as THREE.Material
     if (material.opacity === 0) return // invisible gameplay placeholders
     if (REPLACED.test(material.name)) return
-    if (simple && GRASS.test(material.name)) return
 
     const geometry = (object.geometry as THREE.BufferGeometry).clone()
     geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toWorld, object.matrixWorld))
@@ -58,7 +56,7 @@ export function buildScenery(map: THREE.Object3D, position: THREE.Vector3Tuple, 
   const materials = new Map<THREE.Material, THREE.Material>()
   const group = new THREE.Group()
   for (const { material, parts } of chunks.values()) {
-    if (!materials.has(material)) materials.set(material, simple ? createSimpleMaterial(material) : createMaterial(material))
+    if (!materials.has(material)) materials.set(material, createMaterial(material))
     const mesh = new THREE.Mesh(mergeGeometries(parts), materials.get(material))
     mesh.matrixAutoUpdate = false
     // Shadows are only redrawn now and then, so moving grass can't cast them.
@@ -68,20 +66,14 @@ export function buildScenery(map: THREE.Object3D, position: THREE.Vector3Tuple, 
     group.add(mesh)
   }
 
-  const painted = simple
-    ? new THREE.MeshLambertMaterial({ vertexColors: true })
-    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
-  if (!simple) applyEnvironmentShader(painted, {})
+  const painted = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
+  applyEnvironmentShader(painted, {})
   for (const shape of buildingShapes()) {
     const mesh = new THREE.Mesh(shape, painted)
     mesh.castShadow = mesh.receiveShadow = true
     group.add(mesh)
   }
 
-  if (simple) {
-    group.add(createSimpleSea())
-    return group
-  }
   group.add(createSky())
   const ground = map.getObjectByName(GROUND_MESH)
   if (ground instanceof THREE.Mesh) group.add(createOcean(ground, toWorld))
@@ -98,10 +90,34 @@ function growsIntoBuilding({ min, max }: THREE.Box3) {
   return false
 }
 
-function createSimpleMaterial(source: THREE.Material) {
-  if (CLOUDS.test(source.name)) return new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false })
-  const { map, color, side, alphaTest, transparent, opacity, vertexColors } = source as THREE.MeshStandardMaterial
-  return new THREE.MeshLambertMaterial({ map, color, side, alphaTest, transparent, opacity, vertexColors })
+/** The same place for slow devices: without grass, shadows and textures. */
+export function buildLiteScenery(map: THREE.Object3D, position: THREE.Vector3Tuple) {
+  const toWorld = mapToWorld(map, position)
+  const scenery = new LiteScenery()
+  const clouds: THREE.BufferGeometry[] = []
+  map.traverse((object) => {
+    if (!(object instanceof THREE.Mesh) || isCollisionHelper(object.name)) return
+    const material = object.material as THREE.Material
+    if (material.opacity === 0 || REPLACED.test(material.name) || GRASS.test(material.name)) return
+    const geometry = (object.geometry as THREE.BufferGeometry).clone()
+    geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toWorld, object.matrixWorld))
+    if (LEAVES.test(material.name)) {
+      geometry.computeBoundingBox()
+      if (growsIntoBuilding(geometry.boundingBox!)) return
+    }
+    if (CLOUDS.test(material.name)) clouds.push(geometry)
+    else scenery.add(geometry, material)
+  })
+  const painted = new THREE.MeshStandardMaterial({ vertexColors: true })
+  for (const shape of buildingShapes()) scenery.add(shape, painted)
+
+  const group = scenery.build()
+  const sky = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false })
+  for (const cloud of clouds) group.add(new THREE.Mesh(cloud, sky))
+  group.add(createSimpleSea())
+  group.updateMatrixWorld(true)
+  for (const part of group.children) part.matrixAutoUpdate = false
+  return group
 }
 
 function createMaterial(source: THREE.Material) {

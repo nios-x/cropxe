@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { GunModel } from './gunModel'
+import { flatten } from './lite'
 import { online } from './online'
 import { settings } from './settings'
 import { shared } from './shaders'
@@ -121,7 +122,7 @@ export function GroundLoot({ guns }: { guns: GunModel[] }) {
         gun.rotation.x = 0.28
         return new THREE.Group().add(gun)
       }),
-      createArmour(), createMedkit(), createWallPack(),
+      ...[createArmour(), createMedkit(), createWallPack()].map((model) => (settings.get().graphics === 'low' ? new THREE.Group().add(flatten(model)) : model)),
     ]
     const group = new THREE.Group().add(glow)
     return { group, glow, shapes, models: new Map<number, THREE.Object3D>() }
@@ -154,10 +155,8 @@ export function GroundLoot({ guns }: { guns: GunModel[] }) {
         for (const item of message.items) {
           const model = shapes[item.kind].clone()
           model.position.set(item.x, item.y + FLOAT, item.z)
-          model.visible = false
           groundLoot.set(item.id, item)
           models.set(item.id, model)
-          group.add(model)
         }
       } else return
       relight()
@@ -169,8 +168,13 @@ export function GroundLoot({ guns }: { guns: GunModel[] }) {
     const reach = settings.get().graphics === 'low' ? 32 : 60
     const time = clock.elapsedTime
     for (const [id, model] of models) {
-      model.visible = model.position.distanceTo(camera.position) < reach
-      if (!model.visible) continue
+      // Only what is close by is in the scene at all
+      const near = model.position.distanceTo(camera.position) < reach
+      if (near !== (model.parent === group)) {
+        if (near) group.add(model)
+        else group.remove(model)
+      }
+      if (!near) continue
       model.rotation.y = time * 1.1 + id
       model.position.y = groundLoot.get(id)!.y + FLOAT + Math.sin(time * 2 + id) * 0.05
     }

@@ -5,7 +5,9 @@ import { audio } from './audio'
 import { Character, TEAM_COLORS } from './character'
 import type { GunModel } from './gunModel'
 import type { LocalPlayer } from './localPlayer'
+import { LITE_FOG } from './lite'
 import { online } from './online'
+import { settings } from './settings'
 import { viewYaw } from './view'
 import { drawArc, drawShot } from './shots'
 import type { CollisionWorld } from './shared/collisionWorld'
@@ -15,6 +17,7 @@ import { game } from './store'
 import type { WeaponFx } from './weaponFx'
 
 const DOWN = new THREE.Vector3(0, -1, 0)
+const HEARD = 24 // whoever is further away and out of sight needs no moving
 
 type Props = { fx: WeaponFx; world: CollisionWorld; local: LocalPlayer; guns: GunModel[] }
 
@@ -24,6 +27,9 @@ export function Characters({ fx, world, local, guns }: Props) {
     group: new THREE.Group(),
     byId: new Map<number, Character>(),
     seen: [] as PlayerState[],
+    view: new THREE.Frustum(),
+    toView: new THREE.Matrix4(),
+    around: new THREE.Sphere(),
   }), [])
 
   useEffect(() => {
@@ -73,6 +79,10 @@ export function Characters({ fx, world, local, guns }: Props) {
     const { screen, players, you, dead } = game.get()
     crowd.seen = screen === 'match' ? online.playersAt(online.viewTime) : []
     for (const { root } of crowd.byId.values()) root.visible = false
+    crowd.toView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    crowd.view.setFromProjectionMatrix(crowd.toView)
+    const furthest = settings.get().graphics === 'low' ? LITE_FOG[1] + 5 : Infinity
+    const floorBelow = (eye: THREE.Vector3) => world.rayIntersect(new THREE.Ray(eye, DOWN))?.position.y ?? -Infinity
 
     const visible = [...crowd.seen]
     if (screen === 'match' && !dead && camera.position.distanceTo(local.seen) > 1.2) visible.push(yourself(you, local))
@@ -82,18 +92,28 @@ export function Characters({ fx, world, local, guns }: Props) {
         const { name, team, skin } = players[player.id]
         body = new Character(player.id === you ? '' : name, skin, team === players[you].team, guns)
         crowd.byId.set(player.id, body)
-        crowd.group.add(body.root)
       }
       const eye = new THREE.Vector3(player.x, player.y, player.z)
-      const floor = world.rayIntersect(new THREE.Ray(eye, DOWN))?.position.y ?? -Infinity
+      const distance = camera.position.distanceTo(eye)
+      crowd.around.center.set(player.x, player.y + (player.parachute ? 1 : -1), player.z)
+      crowd.around.radius = player.parachute ? 5 : 2.2
+      if (distance > furthest || (distance > HEARD && !crowd.view.intersectsSphere(crowd.around))) {
+        body.rest()
+        continue
+      }
       const { steps } = body
       body.root.visible = true
-      body.update(player, floor, delta, camera.position.distanceTo(eye))
+      body.update(player, body.floorBelow(eye, floorBelow), delta, distance)
       if (body.steps !== steps && body.speed > 1) audio.footstep(body.root.position, player.height < 1.7)
       if (player.beaming) {
         const input = { seq: 0, buttons: 0, weapon: player.weapon, yaw: player.yaw, pitch: player.pitch }
         drawArc(fx, { shooter: player.id, input, ads: 0, eye }, body.muzzle, eye, delta)
       }
+    }
+    // Whoever isn't drawn costs nothing
+    for (const { root } of crowd.byId.values()) {
+      if (root.visible && !root.parent) crowd.group.add(root)
+      else if (!root.visible && root.parent) crowd.group.remove(root)
     }
   })
 

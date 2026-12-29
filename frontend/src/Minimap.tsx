@@ -3,7 +3,7 @@ import { groundLoot, lootColor } from './groundLoot'
 import { MAP_REACH, pictures } from './pictures'
 import { online } from './online'
 import { shared } from './shaders'
-import { isTouch } from './settings'
+import { isTouch, settings } from './settings'
 import { zoneAt } from './shared/zone'
 import { hasGun } from './shared/loot'
 import { game } from './store'
@@ -87,7 +87,7 @@ export function Minimap({ heading }: { heading: () => number }) {
       context.stroke()
     }
     draw()
-    const timer = setInterval(draw, REDRAW)
+    const timer = setInterval(draw, settings.get().graphics === 'low' ? REDRAW * 3 : REDRAW)
     return () => clearInterval(timer)
   }, [heading])
 

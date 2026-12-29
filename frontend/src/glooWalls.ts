@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Octree } from 'three/examples/jsm/math/Octree.js'
 import { audio } from './audio'
 import { SKY } from './environment'
+import { settings } from './settings'
 import { NOISE, shared } from './shaders'
 import type { CollisionWorld } from './shared/collisionWorld'
 import { WALLS_PER_PLAYER, WALL_HEALTH } from './shared/constants'
@@ -100,6 +101,34 @@ const createIceMaterial = (uniforms: Wall['uniforms']) =>
     `,
   })
 
+/** Plain ice, for slow devices. */
+const createPlainIce = (uniforms: Wall['uniforms']) =>
+  new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: /* glsl */ `
+      varying float vLight, vHeight;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vHeight = position.y;
+        vLight = 0.7 + 0.3 * max(dot(normalize(mat3(modelMatrix) * normal), vec3(0.6, 0.65, 0.45)), 0.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uDamage, uFlash;
+      varying float vLight, vHeight;
+      varying vec2 vUv;
+      void main() {
+        vec2 border = min(vUv, 1.0 - vUv);
+        float edge = 1.0 - smoothstep(0.0, 0.07, min(border.x, border.y * 2.0));
+        vec3 color = mix(vec3(0.2, 0.62, 0.92), vec3(0.75, 0.93, 1.0), edge * 0.7 + 0.25 * smoothstep(0.8, 0.0, vHeight));
+        color = mix(color, vec3(0.93, 0.97, 1.0), uDamage * 0.6) * vLight + uFlash * 0.3;
+        gl_FragColor = vec4(pow(color, vec3(0.85)), 1.0);
+      }
+    `,
+  })
+
 /** Ice walls players raise for cover. They are solid, and break when shot enough. */
 export class GlooWalls {
   readonly group = new THREE.Group()
@@ -129,7 +158,7 @@ export class GlooWalls {
       uFlash: { value: 1 },
       uSeed: { value: Math.random() * 50 },
     }
-    const mesh = new THREE.Mesh(wallGeometry, createIceMaterial(uniforms))
+    const mesh = new THREE.Mesh(wallGeometry, (settings.get().graphics === 'low' ? createPlainIce : createIceMaterial)(uniforms))
     mesh.position.set(place.x, place.y, place.z)
     mesh.rotation.y = place.yaw
     mesh.scale.y = 0.01

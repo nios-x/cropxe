@@ -2,18 +2,19 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { AGENTS_URL, agents, readAgents } from './agents'
+import { AGENTS_LITE_URL, AGENTS_URL, agents, readAgents } from './agents'
 import { Characters } from './Characters'
 import { GlooWalls } from './glooWalls'
 import { GroundLoot } from './groundLoot'
 import { GunRig } from './GunRig'
 import { useGuns } from './guns'
+import { LiteLoader } from './lite'
 import { LobbyStage } from './LobbyStage'
 import { LocalPlayer } from './localPlayer'
 import { online } from './online'
 import { takePictures } from './pictures'
 import { Player } from './Player'
-import { buildScenery } from './scenery'
+import { buildLiteScenery, buildScenery } from './scenery'
 import { CollisionWorld } from './shared/collisionWorld'
 import { MAP_POSITION, MAP_URL } from './shared/constants'
 import { buildCollisionWorld } from './shared/playerPhysics'
@@ -27,12 +28,14 @@ const ICE = new THREE.Color('#8fe3ff')
 const UP = new THREE.Vector3(0, 1, 0)
 
 export function Scene() {
-  const gltf = useLoader(GLTFLoader, MAP_URL)
-  const guns = useGuns()
-  const people = useLoader(GLTFLoader, AGENTS_URL)
-  agents.far ??= readAgents(people.scene)
   const { graphics } = useSettings()
-  const scenery = useMemo(() => buildScenery(gltf.scene, MAP_POSITION, graphics === 'low'), [gltf, graphics])
+  const low = graphics === 'low'
+  const gltf = useLoader(low ? LiteLoader : GLTFLoader, MAP_URL)
+  const guns = useGuns()
+  const [people, lite] = useLoader(GLTFLoader, [AGENTS_URL, AGENTS_LITE_URL])
+  agents.far ??= readAgents(people.scene)
+  agents.lite ??= readAgents(lite.scene)
+  const scenery = useMemo(() => (low ? buildLiteScenery : buildScenery)(gltf.scene, MAP_POSITION), [gltf, low])
   const { world, local, fx, walls } = useMemo(() => {
     const world = new CollisionWorld(buildCollisionWorld(gltf.scene, MAP_POSITION))
     const local = new LocalPlayer(world)
@@ -61,7 +64,8 @@ export function Scene() {
   )
 
   const frames = useRef(0)
-  useFrame(({ gl, scene }) => {
+  useFrame(({ gl, scene, camera }) => {
+    if (frames.current > 4) scenery.userData.cull?.(camera)
     if (++frames.current === 1) game.set({ ready: false })
     if (frames.current === 2) takePictures(gl, scene, guns.others)
     if (frames.current === 4) game.set({ ready: true })

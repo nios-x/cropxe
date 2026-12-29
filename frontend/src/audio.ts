@@ -1,4 +1,5 @@
 import type { Vector3 } from 'three'
+import { settings } from './settings'
 
 type Point = { x: number; y: number; z: number }
 type Tone = { type?: OscillatorType; from: number; to?: number; time: number; gain: number; delay?: number }
@@ -7,6 +8,8 @@ type Noise = { filter?: BiquadFilterType; from: number; to?: number; q?: number;
 const VOLUME_KEY = 'cropxey-volume'
 const HEARING = 130
 const MAX_VOICES = 60
+/** On slow devices. */
+const FEW_VOICES = 18
 
 /**
  * Every sound in the game, synthesised from oscillators and noise. Sounds with a position are
@@ -292,18 +295,21 @@ class GameAudio {
   private output(at: Point | undefined, gain: number, echo = false): AudioNode | null {
     const { context } = this
     if (!context || context.state !== 'running' || this.volume === 0) return null
+    const cheap = settings.get().graphics === 'low'
+    const distance = at ? Math.hypot(at.x - this.ear.x, at.y - this.ear.y, at.z - this.ear.z) : 0
+    // Quiet sounds, such as footsteps, don't carry as far
+    if (distance > Math.min(HEARING, 30 + gain * 110)) return null
+    if (this.voices > (cheap ? FEW_VOICES : MAX_VOICES) && distance > (cheap ? 12 : 25)) return null
     const out = context.createGain()
     out.gain.value = gain
     let end: AudioNode = out
     if (at) {
-      const distance = Math.hypot(at.x - this.ear.x, at.y - this.ear.y, at.z - this.ear.z)
-      if (distance > HEARING || (this.voices > MAX_VOICES && distance > 25)) return null
       // Air swallows high notes over distance
       const air = context.createBiquadFilter()
       air.type = 'lowpass'
       air.frequency.value = 18000 * Math.exp(-distance / 38) + 500
       const panner = context.createPanner()
-      panner.panningModel = 'HRTF'
+      panner.panningModel = cheap ? 'equalpower' : 'HRTF'
       panner.distanceModel = 'inverse'
       panner.refDistance = 5
       panner.rolloffFactor = 1.1
@@ -313,7 +319,7 @@ class GameAudio {
       end = out.connect(air).connect(panner)
     }
     end.connect(this.master)
-    if (echo) end.connect(this.echo)
+    if (echo && !cheap) end.connect(this.echo)
     return out
   }
 

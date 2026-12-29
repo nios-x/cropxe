@@ -17,6 +17,8 @@ const HEAD_SIZE = 1.07
 const STRIDE = 2.2 // radians per unit walked
 const STEP = { reach: 0.46, lift: 0.24 }
 const NEAR = 14 // closer than this, the detailed model is worth it
+/** Further away than this, the one with few triangles will do. */
+const FAR = { high: 55, medium: 38, low: 9 }
 
 export const TEAM_COLORS = { friend: new THREE.Color('#38b6ff'), enemy: new THREE.Color('#ff4a3d') }
 
@@ -56,13 +58,17 @@ export class Character {
   /** Turns the head to somewhere else than where the gun points: up and to the left. */
   gaze: { pitch: number; yaw: number } | null = null
   private parts: Partial<Record<keyof Agent, THREE.Mesh>> = {}
-  private detailed = false
+  private detail: 'lite' | 'far' | 'near' = 'far'
   private arms = new THREE.Group()
   private legs: Leg[]
   private shadow = new THREE.Mesh(SHADOW, shadowMaterial)
   private canopy: THREE.Object3D | null = null
   private guns: GunModel[]
-  private held: THREE.Object3D[]
+  /** One copy of each gun, made when it is first needed. */
+  private copies: THREE.Object3D[] = []
+  private held: THREE.Object3D | null = null
+  private floorFrom = new THREE.Vector3(Infinity, 0, 0)
+  private floorAt = 0
   private last = new THREE.Vector3()
   private velocity = new THREE.Vector3()
   private phase = 0
@@ -89,12 +95,6 @@ export class Character {
     add('torso', this.root)
     if (agents.far![skin].flow) add('flow', this.root)
     add('arms', this.arms)
-    this.held = guns.map(({ object }) => {
-      const gun = object.clone()
-      gun.position.set(0.12, -0.08, -0.5)
-      this.arms.add(gun)
-      return gun
-    })
     this.legs = [
       { thigh: add('thighLeft', this.root), shin: add('shinLeft', this.root), side: -1 },
       { thigh: add('thighRight', this.root), shin: add('shinRight', this.root), side: 1 },
@@ -104,11 +104,40 @@ export class Character {
     if (friend && name) this.root.add(createLabel(name))
   }
 
+  /** Height of the ground below someone, only measured again once they have moved. */
+  floorBelow(eye: THREE.Vector3, measure: (eye: THREE.Vector3) => number) {
+    if (this.floorFrom.distanceToSquared(eye) > 0.16) {
+      this.floorFrom.copy(eye)
+      this.floorAt = measure(eye)
+    }
+    return this.floorAt
+  }
+
+  /** Call when `update` is left out for a while. */
+  rest() {
+    this.fresh = true
+  }
+
+  private hold(weapon: number) {
+    const next = this.guns[weapon] ? (this.copies[weapon] ??= this.copyGun(weapon)) : null
+    if (next === this.held) return
+    if (this.held) this.arms.remove(this.held)
+    if (next) this.arms.add(next)
+    this.held = next
+  }
+
+  private copyGun(weapon: number) {
+    const gun = this.guns[weapon].object.clone()
+    gun.visible = true
+    gun.position.set(0.12, -0.08, -0.5)
+    return gun
+  }
+
   /** `floor` is the height of the ground below, `distance` how far away the viewer is. */
   update({ x, y, z, height, yaw, pitch, weapon, reloading, dropping, parachute }: PlayerState, floor: number, delta: number, distance = Infinity) {
     const { root, arms, last, velocity } = this
     const { head, torso, flow } = this.parts
-    this.show(distance < (this.detailed ? NEAR + 2 : NEAR) && agents.near !== null)
+    this.show(distance)
     const eye = new THREE.Vector3(x, y, z)
     const feet = y - height
     if (!this.fresh && delta > 0) {
@@ -149,7 +178,7 @@ export class Character {
     head!.rotation.set((this.gaze?.pitch ?? pitch * 0.8) + this.dive * 0.7, this.gaze?.yaw ?? 0, 0, 'YXZ')
     arms.position.copy(shoulders)
     arms.rotation.set(pitch + breath * 0.008 - this.dip * 0.45, 0, this.dip * 0.25)
-    this.held.forEach((gun, i) => (gun.visible = i === weapon))
+    this.hold(weapon)
     if (flow) {
       // Cloaks hang down, and stream out behind when running or falling
       flow.position.copy(shoulders).addScaledVector(up, 0.06).add(new THREE.Vector3(0, 0, 0.11))
@@ -193,7 +222,7 @@ export class Character {
     this.shadow.visible = feet - floor < 6
     this.shadow.position.y = floor - feet + 0.04
     root.updateMatrixWorld(true)
-    if (weapon !== UNARMED) this.muzzle.copy(this.guns[weapon].muzzle).applyMatrix4(this.held[weapon].matrixWorld)
+    if (this.held) this.muzzle.copy(this.guns[weapon].muzzle).applyMatrix4(this.held.matrixWorld)
   }
 
   get center() {
@@ -219,10 +248,14 @@ export class Character {
     aim(shin, knee, end)
   }
 
-  private show(detailed: boolean) {
-    if (detailed === this.detailed) return
-    this.detailed = detailed
-    const shapes = (detailed ? agents.near : agents.far)![this.skin]
+  private show(distance: number) {
+    const { graphics } = settings.get()
+    const near = distance < (this.detail === 'near' ? NEAR + 2 : NEAR) && agents.near !== null && graphics !== 'low'
+    const lite = distance > FAR[graphics] + (this.detail === 'lite' ? -2 : 0) && distance < Infinity && agents.lite !== null
+    const detail = near ? 'near' : lite ? 'lite' : 'far'
+    if (detail === this.detail) return
+    this.detail = detail
+    const shapes = agents[detail]![this.skin]
     for (const [part, mesh] of Object.entries(this.parts)) mesh.geometry = shapes[part as keyof Agent] ?? mesh.geometry
   }
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { settings } from './settings'
+import { flatten, simplify } from './lite'
 import { applyGunShader, keepInFront, type GunUniforms } from './shaders'
 import type { Weapon } from './shared/weapons'
 
@@ -15,7 +15,7 @@ export type GunModel = {
  * Pulls one gun out of a loaded file, points it along -Z, centres it and scales it to size.
  * `inHand` is for the player's own gun, which is drawn over everything else.
  */
-export function buildGun(scene: THREE.Object3D, weapon: Weapon, envMap: THREE.Texture, inHand = true): GunModel {
+export function buildGun(scene: THREE.Object3D, weapon: Weapon, envMap: THREE.Texture | null, inHand = true): GunModel {
   const source = weapon.node ? scene.getObjectByName(weapon.node) : scene
   if (!source) throw new Error(`${weapon.url} has no object named ${weapon.node}`)
   source.updateWorldMatrix(true, true)
@@ -63,8 +63,7 @@ export function buildGun(scene: THREE.Object3D, weapon: Weapon, envMap: THREE.Te
       copy.envMap = envMap
       copy.envMapIntensity = 0.6
       copy.emissiveIntensity = Math.min(copy.emissiveIntensity, 3)
-      if (inHand && settings.get().graphics === 'low') keepInFront(copy)
-      else if (inHand) applyGunShader(copy, uniforms)
+      if (inHand && envMap) applyGunShader(copy, uniforms)
       materials.set(material, copy)
     }
     const mesh = new THREE.Mesh(geometry, materials.get(material))
@@ -74,4 +73,29 @@ export function buildGun(scene: THREE.Object3D, weapon: Weapon, envMap: THREE.Te
 
   const muzzle = front.getCenter(new THREE.Vector3()).setZ(-weapon.length / 2)
   return { object, muzzle, color, uniforms }
+}
+
+const OWN_TRIANGLES = 7000
+const OTHERS_TRIANGLES = 700
+
+/** The same for slow devices: fewer triangles, and materials without reflections. */
+export function buildLiteGun(scene: THREE.Object3D, weapon: Weapon, inHand: boolean): GunModel {
+  const gun = buildGun(scene, weapon, null, inHand)
+  if (!inHand) return { ...gun, object: new THREE.Group().add(flatten(gun.object, OTHERS_TRIANGLES)) }
+
+  const meshes = gun.object.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[]
+  const count = ({ geometry }: THREE.Mesh) => (geometry.index ?? geometry.attributes.position).count / 3
+  const share = Math.min(1, OWN_TRIANGLES / meshes.reduce((sum, mesh) => sum + count(mesh), 0))
+  const materials = new Map<THREE.Material, THREE.Material>()
+  for (const mesh of meshes) {
+    if (share < 1) simplify(mesh.geometry, Math.max(24, Math.round(count(mesh) * share)))
+    const { map, color, emissive, emissiveMap, emissiveIntensity, side, vertexColors } = mesh.material
+    if (!materials.has(mesh.material)) {
+      const simple = new THREE.MeshLambertMaterial({ map, color, emissive, emissiveMap, emissiveIntensity, side, vertexColors })
+      keepInFront(simple)
+      materials.set(mesh.material, simple)
+    }
+    Object.assign(mesh, { material: materials.get(mesh.material) })
+  }
+  return gun
 }

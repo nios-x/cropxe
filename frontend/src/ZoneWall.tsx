@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { online } from './online'
 import { NOISE, shared } from './shaders'
+import { settings } from './settings'
 import { zoneAt } from './shared/zone'
 import { game } from './store'
 
@@ -52,6 +53,15 @@ const material = new THREE.ShaderMaterial({
   `,
 })
 
+/** Without the honeycomb, for slow devices. */
+const plainMaterial = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  vertexShader: 'varying float vHeight; void main() { vHeight = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'varying float vHeight; void main() { gl_FragColor = vec4(0.8, 0.2, 0.95, 0.34 * (1.0 - vHeight / 64.0)); }',
+})
+
 /** The edge of the safe area. */
 export function ZoneWall() {
   const wall = useRef<THREE.Mesh>(null)
@@ -64,5 +74,5 @@ export function ZoneWall() {
     wall.current.position.set(x, 0, z)
     wall.current.scale.set(Math.max(radius, 0.01), 1, Math.max(radius, 0.01))
   })
-  return <mesh ref={wall} geometry={geometry} material={material} frustumCulled={false} renderOrder={1} visible={false} />
+  return <mesh ref={wall} geometry={geometry} material={settings.get().graphics === 'low' ? plainMaterial : material} frustumCulled={false} renderOrder={1} visible={false} />
 }
