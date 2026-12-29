@@ -5,9 +5,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cropxey</title>
+    <link rel="preload" as="image" type="image/webp" href="/ig_sxoo.webp" fetchpriority="high" />
+    <!-- Here rather than in index.css, so that there is something to see before anything else has loaded -->
+    <style>
+      body { margin: 0; background: #0f172a; }
+      .loading { position: absolute; inset: 0; background: radial-gradient(ellipse 36rem 70vh at 50% 46%, #5f86a8, #24405e 45%, #0f172a 100%); }
+      .loading img { position: absolute; left: 50%; bottom: 9vh; height: 80vh; translate: -50%; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="loading"><img src="/ig_sxoo.webp" alt="ig_sxoo" width="720" height="1440" style="width: auto" /></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

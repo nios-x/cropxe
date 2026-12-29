@@ -47,7 +47,8 @@ export function Home() {
     setSheet(sheet === next ? null : next)
   }
   return (
-    <div className="pointer-events-none absolute inset-0 flex select-none flex-col bg-[linear-gradient(rgb(8_18_36/0.55),transparent_22%,transparent_58%,rgb(8_18_36/0.8))]">
+    <div className="pointer-events-none absolute inset-0 isolate flex select-none flex-col bg-[linear-gradient(rgb(8_18_36/0.55),transparent_22%,transparent_58%,rgb(8_18_36/0.8))]">
+      <Loading />
       <header ref={top} className="flex items-center gap-2 max-sm:flex-wrap max-sm:justify-end px-4 pt-3 roomy:gap-3 roomy:px-6 roomy:pt-5">
         <h1 className="mr-auto"><Wordmark className="h-5 text-white roomy:h-8" /></h1>
         <Ping className="on-scene mr-1 text-sm roomy:text-base" />
@@ -69,6 +70,19 @@ export function Home() {
         )}
       </main>
       <PlayBar ref={bottom} />
+    </div>
+  )
+}
+
+/** The first lead, until the island is there. index.html shows the same picture even earlier. */
+function Loading() {
+  const ready = useGame((state) => state.ready)
+  const [gone, setGone] = useState(ready)
+  if (gone) return null
+  return (
+    <div className={`loading -z-10 transition-opacity duration-500 ${ready ? 'opacity-0' : ''}`} onTransitionEnd={() => setGone(true)}>
+      <img src="/ig_sxoo.webp" alt="" width={720} height={1440} style={{ width: 'auto' }} className="max-w-none" />
+      <p className="on-scene condensed absolute left-4 top-20 text-4xl font-bold roomy:hidden" style={{ color: SKINS[LEADS[0]].color }}>{SKINS[LEADS[0]].name}</p>
     </div>
   )
 }
@@ -197,12 +211,12 @@ function Agents() {
   const faces = useGame((state) => state.faces)
   const me = useGame((state) => state.me)
   const ready = useGame((state) => state.ready)
-  const skin: SkinId = me?.skin ?? online.look.skin
+  const skin: SkinId = ready ? me?.skin ?? online.look.skin : LEADS[0]
   return (
     <section aria-label="Your agent" className="roomy:pt-3">
       <h2 className="on-scene condensed text-5xl font-bold leading-none" style={{ color: SKINS[skin].color }}>{SKINS[skin].name}</h2>
       <p className="on-scene mt-1 text-lg">{SKINS[skin].role}</p>
-      <div className="mt-3 grid grid-cols-6 gap-1.5" role="radiogroup" aria-label="Agents">
+      {ready && <div className="mt-3 grid grid-cols-6 gap-1.5" role="radiogroup" aria-label="Agents">
         {SKIN_IDS.map((id) => (
           <label key={id} title={SKINS[id].name} className={`cut cursor-pointer bg-ink/75 transition-colors hover:bg-slate-600 has-checked:bg-(--agent) has-focus-visible:bg-white ${LEADS.includes(id) ? 'col-span-3' : 'col-span-2'}`} style={{ '--agent': SKINS[id].color } as React.CSSProperties}>
             <input
@@ -214,11 +228,11 @@ function Agents() {
               }}
             />
             <span className="block aspect-square">
-              {ready && faces && <img src={faces[id]} alt={SKINS[id].name} className="size-full" />}
+              {faces && <img src={faces[id]} alt={SKINS[id].name} className="size-full" />}
             </span>
           </label>
         ))}
-      </div>
+      </div>}
       {me && me.matches > 0 && (
         <p className="on-scene mt-4 tabular-nums">
           {me.matches} {me.matches === 1 ? 'match' : 'matches'}, {me.wins} won<br />{me.kills} {me.kills === 1 ? 'kill' : 'kills'}

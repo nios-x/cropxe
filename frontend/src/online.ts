@@ -92,7 +92,7 @@ class Online {
   /** Your name and agent, which also stay in this browser. */
   get look(): { name: string; skin: SkinId } {
     const skin = localStorage.getItem(SKIN_KEY)
-    if (!isSkinId(skin)) localStorage.setItem(SKIN_KEY, LEADS[Math.floor(Math.random() * LEADS.length)])
+    if (!isSkinId(skin)) localStorage.setItem(SKIN_KEY, LEADS[0])
     return { name: localStorage.getItem(NAME_KEY) ?? '', skin: isSkinId(skin) ? skin : (localStorage.getItem(SKIN_KEY) as SkinId) }
   }
 
