@@ -1,0 +1,228 @@
+import { existsSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { fileURLToPath } from 'node:url'
+import express from 'express'
+import { WebSocketServer, type RawData, type WebSocket } from 'ws'
+import { CollisionWorld } from '../../frontend/src/shared/collisionWorld.ts'
+import { TICK } from '../../frontend/src/shared/constants.ts'
+import { isModeId } from '../../frontend/src/shared/modes.ts'
+import { isSkinId, type SkinId } from '../../frontend/src/shared/skins.ts'
+import { decodeInputs, type Profile, type ServerMessage } from '../../frontend/src/shared/protocol.ts'
+import { loadMap } from './map.ts'
+import { Matchmaker } from './matchmaker.ts'
+import { Nav } from './nav.ts'
+import { Accounts } from './accounts.ts'
+import { Lobbies } from './lobby.ts'
+import type { Peer } from './player.ts'
+import { Social } from './social.ts'
+
+const TICK_MS = TICK * 1000
+const MAX_MESSAGES_PER_SECOND = 300
+const MAX_CLIENTS = 400
+const MAX_BUFFERED = 256 * 1024
+const HEARTBEAT = 10_000
+const DIST = fileURLToPath(new URL('../../frontend/dist', import.meta.url))
+
+/** Server clock in milliseconds. Unlike Date.now() it never jumps. */
+const clock = () => performance.now()
+
+class Client implements Peer {
+  name = 'Player'
+  skin: SkinId = 'kite'
+  level = 1
+  account: string | null = null
+  responsive = true
+  private socket: WebSocket
+  private messages = 0
+  private windowStart = 0
+
+  constructor(socket: WebSocket) {
+    this.socket = socket
+  }
+
+  use({ id, name, skin, level }: Profile) {
+    this.account = id
+    this.name = name
+    this.skin = skin
+    this.level = level
+  }
+
+  send(message: ServerMessage) {
+    if (this.socket.readyState === this.socket.OPEN) this.socket.send(JSON.stringify(message))
+  }
+
+  sendBinary(data: ArrayBuffer) {
+    // Skip snapshots for a connection that can't keep up; the next one replaces them anyway
+    if (this.socket.readyState === this.socket.OPEN && this.socket.bufferedAmount < MAX_BUFFERED) this.socket.send(data)
+  }
+
+  isFlooding(now: number) {
+    if (now - this.windowStart > 1000) {
+      this.windowStart = now
+      this.messages = 0
+    }
+    return ++this.messages > MAX_MESSAGES_PER_SECOND
+  }
+}
+
+/** Starts the game server. `wait` is how long matchmaking looks for people before adding bots,
+ * `data` the file to keep accounts in. */
+export async function startServer({ port, wait, data = ':memory:' }: { port: number; wait?: number; data?: string }) {
+  const map = await loadMap()
+  const nav = new Nav(new CollisionWorld(map))
+  const matchmaker = new Matchmaker(map, nav, { wait })
+  const lobbies = new Lobbies(matchmaker)
+  const accounts = new Accounts(data)
+  const social = new Social(accounts, matchmaker, lobbies)
+  matchmaker.onChange = (peers) => {
+    lobbies.refresh(peers)
+    for (const { account } of peers) if (account) social.changed(account)
+  }
+  matchmaker.onFinish = (room) => social.record(room)
+
+  const app = express()
+  app.disable('x-powered-by')
+  app.get('/health', (_request, response) => {
+    response.json({ matches: matchmaker.rooms.size, waiting: matchmaker.waiting, players: sockets.clients.size })
+  })
+  if (existsSync(DIST)) app.use(express.static(DIST))
+
+  const http = createServer(app)
+  const sockets = new WebSocketServer({ server: http, path: '/ws', maxPayload: 1024 })
+  const clients = new Map<WebSocket, Client>()
+
+  sockets.on('connection', (socket) => {
+    if (sockets.clients.size > MAX_CLIENTS) return socket.close(1013, 'Server is full')
+    const client = new Client(socket)
+    clients.set(socket, client)
+    socket.on('pong', () => (client.responsive = true))
+    socket.on('error', () => socket.terminate())
+    socket.on('close', () => {
+      clients.delete(socket)
+      lobbies.leave(client)
+      matchmaker.leave(client)
+      social.depart(client)
+    })
+    socket.on('message', (data, isBinary) => {
+      const now = clock()
+      if (client.isFlooding(now)) return socket.close(1008, 'Too many messages')
+      if (isBinary) receiveInputs(client, data)
+      else receiveEvent(client, data.toString(), now)
+    })
+  })
+
+  function receiveInputs(client: Client, data: RawData) {
+    const bytes = data as Buffer
+    const packet = decodeInputs(new DataView(bytes.buffer, bytes.byteOffset, bytes.length))
+    if (packet) matchmaker.roomOf(client)?.receive(client, packet.viewTime, packet.inputs)
+  }
+
+  function receiveEvent(client: Client, text: string, now: number) {
+    let message: Record<string, unknown> | null
+    try {
+      message = JSON.parse(text)
+    } catch {
+      return
+    }
+    switch (message?.t) {
+      case 'ping':
+        if (typeof message.sent === 'number') client.send({ t: 'pong', sent: message.sent, now })
+        break
+      case 'hello': {
+        if (client.account) break
+        const token = typeof message.token === 'string' ? message.token : null
+        const { profile, token: fresh } = accounts.signIn(token, cleanName(message.name), isSkinId(message.skin) ? message.skin : client.skin)
+        client.use(profile)
+        client.send({ t: 'account', me: profile, token: fresh })
+        social.arrive(client)
+        break
+      }
+    }
+    // Everything else needs an account
+    if (!client.account) return
+    switch (message?.t) {
+      case 'profile': {
+        const me = accounts.update(client.account, cleanName(message.name), isSkinId(message.skin) ? message.skin : client.skin)
+        client.use(me)
+        client.send({ t: 'account', me })
+        lobbies.refresh([client])
+        social.changed(client.account)
+        break
+      }
+      case 'lobby':
+        if (message.code === null) lobbies.create(client)
+        else lobbies.join(client, cleanCode(message.code))
+        break
+      case 'leave':
+        matchmaker.leave(client)
+        break
+      case 'addFriend':
+        if (typeof message.name === 'string') social.add(client, message.name.slice(0, 40))
+        break
+      case 'acceptFriend':
+        if (typeof message.id === 'string') social.accept(client, message.id)
+        break
+      case 'removeFriend':
+        if (typeof message.id === 'string') social.remove(client, message.id)
+        break
+      case 'inviteFriend':
+        if (typeof message.id === 'string') social.invite(client, message.id)
+        break
+      case 'ready':
+        lobbies.setReady(client, message.ready === true)
+        break
+      case 'switchSide':
+        lobbies.switchSide(client)
+        break
+      case 'setup':
+        if (isModeId(message.mode)) lobbies.setup(client, message.mode, message.open === true)
+        break
+      case 'start':
+        lobbies.start(client, now)
+        break
+    }
+  }
+
+  // Timers are imprecise, so run however many ticks are due. After a long stall, skip ahead.
+  let next = clock()
+  const ticker = setInterval(() => {
+    const now = clock()
+    if (now - next > 250) next = now
+    for (; next <= now; next += TICK_MS) matchmaker.tick(next)
+  }, 4)
+
+  const news = setInterval(() => social.flush(), 300)
+  const heartbeat = setInterval(() => {
+    for (const [socket, client] of clients) {
+      if (!client.responsive) socket.terminate()
+      client.responsive = false
+      socket.ping()
+    }
+  }, HEARTBEAT)
+
+  await new Promise<void>((resolve, reject) => {
+    http.once('error', reject)
+    http.listen(port, resolve)
+  })
+  const address = http.address()
+  return {
+    port: typeof address === 'object' && address ? address.port : port,
+    matchmaker,
+    close() {
+      clearInterval(ticker)
+      clearInterval(heartbeat)
+      clearInterval(news)
+      for (const socket of sockets.clients) socket.terminate()
+      sockets.close()
+      http.close()
+      // Wait for the connections to say goodbye
+      setTimeout(() => accounts.close(), 200)
+    },
+  }
+}
+
+const cleanName = (name: unknown) =>
+  (typeof name === 'string' ? name : '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 16) || 'Player'
+
+const cleanCode = (code: unknown) =>
+  (typeof code === 'string' ? code : '').replace(/[^a-z0-9]/gi, '').slice(0, 12).toUpperCase()

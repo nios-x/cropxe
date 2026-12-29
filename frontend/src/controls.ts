@@ -1,0 +1,183 @@
+import { audio } from './audio'
+import { isTouch, settings } from './settings'
+import { game, isInGame } from './store'
+import { BUTTON } from './shared/player'
+import { hasGun } from './shared/loot'
+import { WEAPONS } from './shared/weapons'
+
+const KEYS: Record<string, number> = {
+  KeyW: BUTTON.forward,
+  KeyS: BUTTON.back,
+  KeyA: BUTTON.left,
+  KeyD: BUTTON.right,
+  Space: BUTTON.jump,
+  ShiftLeft: BUTTON.crouch,
+  ShiftRight: BUTTON.crouch,
+}
+
+const RADIANS_PER_PIXEL = 0.002
+
+/** Keyboard and mouse. `take()` gives what is pressed for one tick, `takeTurn()` how far to turn. */
+class Controls {
+  private keys = new Set<string>()
+  private mouse = 0
+  /** The stick and buttons on a touch screen. */
+  private stick = 0
+  private pad = 0
+  private canvas: HTMLCanvasElement | null = null
+  private capturing = false
+  /** Presses that may already be over by the next tick, but must still count. */
+  private tapped = 0
+  private turn = { yaw: 0, pitch: 0 }
+  /** Slows the mouse down while zoomed in. */
+  sensitivity = settings.get().sensitivity
+  /** Called on a click while dead, to watch somebody else. */
+  onSpectate: () => void = () => {}
+
+  take() {
+    const { playing, dead } = game.get()
+    let buttons = 0
+    for (const key of this.keys) buttons |= KEYS[key] ?? 0
+    buttons |= this.mouse | this.stick | this.pad | this.tapped
+    this.tapped = 0
+    return playing && !dead ? buttons : 0
+  }
+
+  /** How far the mouse has turned the view since the last call. */
+  takeTurn() {
+    const { turn } = this
+    this.turn = { yaw: 0, pitch: 0 }
+    return turn
+  }
+
+  /**
+   * Takes hold of the mouse, so the player is in control. Call this from a click. Browsers refuse
+   * for a second or so after Escape, so it keeps trying for a little longer than that.
+   */
+  async capture() {
+    audio.unlock()
+    if (isTouch) {
+      game.set({ playing: true })
+      const lock = () => (screen.orientation as unknown as { lock?: (to: string) => Promise<void> }).lock?.('landscape')
+      // iPhones have neither of these
+      await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(lock).catch(() => {})
+      return
+    }
+    if (this.capturing) return
+    this.capturing = true
+    const giveUp = performance.now() + 2000
+    while (isInGame(game.get().screen) && !document.pointerLockElement && performance.now() < giveUp) {
+      try {
+        await this.canvas?.requestPointerLock()
+        break
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 150))
+      }
+    }
+    this.capturing = false
+  }
+
+  /** Lets go again, which pauses. */
+  release() {
+    if (document.pointerLockElement) document.exitPointerLock()
+    else game.set({ playing: false })
+    this.letGo()
+  }
+
+  /** The stick on a touch screen, from -1 to 1. */
+  walk(x: number, y: number) {
+    const far = Math.hypot(x, y)
+    this.stick = 0
+    if (far < 0.25) return
+    if (y / far < -0.38) this.stick |= BUTTON.forward
+    if (y / far > 0.38) this.stick |= BUTTON.back
+    if (x / far < -0.38) this.stick |= BUTTON.left
+    if (x / far > 0.38) this.stick |= BUTTON.right
+  }
+
+  press(button: number) {
+    this.pad |= button
+    this.tapped |= button
+  }
+
+  unpress(button: number) {
+    this.pad &= ~button
+  }
+
+  look(x: number, y: number) {
+    this.turn.yaw -= x * RADIANS_PER_PIXEL * this.sensitivity
+    this.turn.pitch -= y * RADIANS_PER_PIXEL * this.sensitivity
+  }
+
+  private letGo() {
+    this.keys.clear()
+    this.mouse = this.tapped = this.stick = this.pad = 0
+  }
+
+  /** Starts listening. Returns a function that stops again. */
+  attach(canvas: HTMLCanvasElement) {
+    const stop = new AbortController()
+    const { signal } = stop
+    this.canvas = canvas
+    const release = () => this.letGo()
+    document.addEventListener('visibilitychange', () => {
+      if (isTouch && document.hidden) this.release()
+    }, { signal })
+    document.addEventListener('pointerlockchange', () => {
+      release()
+      game.set({ playing: document.pointerLockElement !== null })
+    }, { signal })
+    window.addEventListener('blur', release, { signal })
+    window.addEventListener('pointerdown', () => audio.unlock(), { signal })
+    window.addEventListener('keydown', () => audio.unlock(), { signal })
+
+    window.addEventListener('mousedown', (e) => {
+      const { dead } = game.get()
+      // Touch screens send these too
+      if (!document.pointerLockElement) return
+      if (dead) return this.onSpectate()
+      const button = e.button === 0 ? BUTTON.fire : e.button === 2 ? BUTTON.aim : 0
+      this.mouse |= button
+      this.tapped |= button
+    }, { signal })
+    window.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement) this.look(e.movementX, e.movementY)
+    }, { signal })
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouse &= ~BUTTON.fire
+      if (e.button === 2) this.mouse &= ~BUTTON.aim
+    }, { signal })
+    window.addEventListener('contextmenu', (e) => {
+      if (isInGame(game.get().screen)) e.preventDefault() // right-click aims
+    }, { signal })
+
+    window.addEventListener('keydown', (e) => {
+      if (!game.get().playing) return
+      if (e.code in KEYS) {
+        e.preventDefault()
+        this.keys.add(e.code)
+      }
+      if (e.repeat) return
+      if (e.code === 'KeyR') this.tapped |= BUTTON.reload
+      if (e.code === 'KeyQ') this.tapped |= BUTTON.wall
+      if (e.code === 'KeyM') audio.setVolume(audio.volume > 0 ? 0 : 0.7)
+      const index = Number(/^Digit(\d)$/.exec(e.code)?.[1]) - 1
+      if (index in WEAPONS && hasGun(game.get().guns, index)) game.set({ weapon: index })
+    }, { signal })
+    // keyup never arrives if the window loses focus, which is why blur releases everything
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code), { signal })
+
+    let lastWheel = 0
+    window.addEventListener('wheel', (e) => {
+      const { playing, weapon, guns } = game.get()
+      if (!playing || e.deltaY === 0 || e.timeStamp - lastWheel < 120) return
+      lastWheel = e.timeStamp
+      const mine = [...WEAPONS.keys()].filter((gun) => hasGun(guns, gun))
+      if (mine.length > 0) game.set({ weapon: mine[(mine.indexOf(weapon) + Math.sign(e.deltaY) + mine.length) % mine.length] })
+    }, { signal, passive: true })
+
+    return () => stop.abort()
+  }
+}
+
+export const controls = new Controls()

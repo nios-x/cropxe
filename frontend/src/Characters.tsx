@@ -1,0 +1,110 @@
+import { useEffect, useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
+import { audio } from './audio'
+import { Character, TEAM_COLORS } from './character'
+import type { GunModel } from './gunModel'
+import type { LocalPlayer } from './localPlayer'
+import { online } from './online'
+import { viewYaw } from './view'
+import { drawArc, drawShot } from './shots'
+import type { CollisionWorld } from './shared/collisionWorld'
+import { hitPlayer, type Stance } from './shared/player'
+import type { PlayerState } from './shared/protocol'
+import { game } from './store'
+import type { WeaponFx } from './weaponFx'
+
+const DOWN = new THREE.Vector3(0, -1, 0)
+
+type Props = { fx: WeaponFx; world: CollisionWorld; local: LocalPlayer; guns: GunModel[] }
+
+/** Everybody else in the match, and their shots. */
+export function Characters({ fx, world, local, guns }: Props) {
+  const crowd = useMemo(() => ({
+    group: new THREE.Group(),
+    byId: new Map<number, Character>(),
+    seen: [] as PlayerState[],
+  }), [])
+
+  useEffect(() => {
+    const isEnemy = (a: number, b: number) => {
+      const { players } = game.get()
+      return players[a]?.team !== players[b]?.team
+    }
+    fx.findPlayer = (shooter, from, direction, range) => {
+      const { you, dead, screen } = game.get()
+      if (screen !== 'match') return null
+      const targets: (Stance & { id: number })[] = crowd.seen.filter(({ id }) => isEnemy(shooter, id))
+      if (shooter !== you && !dead && isEnemy(shooter, you)) {
+        const eye = local.body.getEye(new THREE.Vector3())
+        targets.push({ id: you, x: eye.x, y: eye.y, z: eye.z, height: local.body.eyeHeight })
+      }
+      let nearest: number | null = null
+      for (const target of targets) {
+        const hit = hitPlayer(from, direction, target)
+        if (hit && hit.distance <= range && (nearest === null || hit.distance < nearest)) nearest = hit.distance
+      }
+      return nearest
+    }
+
+    return online.listen((message) => {
+      if (message.t === 'match') {
+        crowd.group.clear()
+        crowd.byId.clear()
+      } else if (message.t === 'shot') {
+        const eye = new THREE.Vector3(message.x, message.y, message.z)
+        const { id: shooter, seq, weapon, yaw, pitch, ads } = message
+        const body = crowd.byId.get(shooter)
+        const muzzle = body?.root.visible ? body.muzzle : eye
+        drawShot(fx, { shooter, input: { seq, weapon, yaw, pitch, buttons: 0 }, ads, eye }, muzzle, eye)
+        fx.flash(muzzle, 0.3, guns[weapon].color)
+      } else if (message.t === 'kill') {
+        const body = crowd.byId.get(message.victim)
+        if (message.victim === game.get().you) audio.death()
+        else if (body) {
+          audio.death(body.center)
+          fx.defeat(body.center, body.friend ? TEAM_COLORS.friend : TEAM_COLORS.enemy)
+        }
+      }
+    })
+  }, [crowd, fx, guns, local])
+
+  useFrame(({ camera }, delta) => {
+    const { screen, players, you, dead } = game.get()
+    crowd.seen = screen === 'match' ? online.playersAt(online.viewTime) : []
+    for (const { root } of crowd.byId.values()) root.visible = false
+
+    const visible = [...crowd.seen]
+    if (screen === 'match' && !dead && camera.position.distanceTo(local.seen) > 1.2) visible.push(yourself(you, local))
+    for (const player of visible) {
+      let body = crowd.byId.get(player.id)
+      if (!body) {
+        const { name, team, skin } = players[player.id]
+        body = new Character(player.id === you ? '' : name, skin, team === players[you].team, guns)
+        crowd.byId.set(player.id, body)
+        crowd.group.add(body.root)
+      }
+      const eye = new THREE.Vector3(player.x, player.y, player.z)
+      const floor = world.rayIntersect(new THREE.Ray(eye, DOWN))?.position.y ?? -Infinity
+      const { steps } = body
+      body.root.visible = true
+      body.update(player, floor, delta, camera.position.distanceTo(eye))
+      if (body.steps !== steps && body.speed > 1) audio.footstep(body.root.position, player.height < 1.7)
+      if (player.beaming) {
+        const input = { seq: 0, buttons: 0, weapon: player.weapon, yaw: player.yaw, pitch: player.pitch }
+        drawArc(fx, { shooter: player.id, input, ads: 0, eye }, body.muzzle, eye, delta)
+      }
+    }
+  })
+
+  return <primitive object={crowd.group} />
+}
+
+/** You, as others see you. Only drawn while the camera is behind you. */
+function yourself(id: number, { seen, body, control }: LocalPlayer): PlayerState {
+  const { x, y, z } = seen
+  return {
+    id, x, y, z, height: body.eyeHeight, yaw: viewYaw(), pitch: 0, health: null, weapon: control.weapon,
+    beaming: false, reloading: false, dropping: body.dropping, parachute: body.parachute,
+  }
+}

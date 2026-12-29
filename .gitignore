@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.local
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+
+# Logs
+logs/
+*.log
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.sw?
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Source downloads of 3D models (the .glb files are what the game loads)
+frontend/public/*.zip

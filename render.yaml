@@ -1,0 +1,13 @@
+# Render reads this file if you choose New > Blueprint. For a web service made by hand, use the
+# same two commands and leave "Root Directory" empty.
+services:
+  - type: web
+    name: cropxey
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    # Matches live in memory, so there can only be one instance
+    numInstances: 1

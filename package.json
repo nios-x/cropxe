@@ -1,0 +1,12 @@
+{
+  "name": "cropxey",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "npm ci --include=dev --prefix frontend && npm run build --prefix frontend && npm ci --omit=dev --prefix backend",
+    "start": "node backend/index.ts"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}

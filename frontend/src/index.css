@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+/* Tailwind scans every file it doesn't recognise as binary, and .glb isn't on its
+   ignore list. Reading the 3D models in public/ as text eats gigabytes of memory. */
+@source not "../public";
+
+@theme {
+  --font-sans: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Avenir Next', system-ui, sans-serif;
+  --color-ink: #0b1526;
+  --color-sun: #ffd23d;
+}
+/* Room for panels at both sides of the lobby */
+@custom-variant roomy (@media (min-width: 64rem) and (min-height: 36rem));
+@custom-variant tight (@media (max-width: 63.99rem) or (max-height: 35.99rem));
+/* A phone on its side */
+@custom-variant flat (@media (min-width: 40rem) and (max-height: 35.99rem));
+
+:root { accent-color: var(--color-sun); color-scheme: dark; }
+::selection { background: var(--color-sun); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-sun); outline-offset: 2px; }
+* { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.35) transparent; }
+input { caret-color: var(--color-sun); }
+
+/* Two opposite corners cut off, as on everything that can be pressed */
+.cut { clip-path: polygon(0.6rem 0, 100% 0, 100% calc(100% - 0.6rem), calc(100% - 0.6rem) 100%, 0 100%, 0 0.6rem); }
+.cut:focus-visible { outline-offset: -4px; }
+.cut.bg-sun:focus-visible { outline-color: var(--color-ink); }
+.condensed { font-stretch: 75%; }
+.on-scene { text-shadow: 0 1px 4px rgb(5 12 25 / 0.8); }
+
+@keyframes hit {
+  from { scale: 1.5; }
+}
+.hit { animation: hit 0.12s ease-out; }
+.hit-kill { scale: 1.25; }
+
+@keyframes fill {
+  from { scale: 0 1; }
+}
+.reload { transform-origin: left; animation: fill linear both; }
+
+@keyframes pause {
+  from { opacity: 0; }
+}
+/* Waits a moment, so that it doesn't flash up while the mouse is being captured */
+.pause { animation: pause 0.15s ease-out 0.12s both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hit, .pause { animation: none; }
+}
