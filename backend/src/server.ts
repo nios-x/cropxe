@@ -156,6 +156,9 @@ export async function startServer({ port, wait, data = ':memory:' }: { port: num
         if (message.code === null) lobbies.create(client)
         else lobbies.join(client, cleanCode(message.code))
         break
+      case 'leaderboard':
+        client.send({ t: 'leaderboard', ...accounts.leaderboard(client.account) })
+        break
       case 'leave':
         matchmaker.leave(client)
         break

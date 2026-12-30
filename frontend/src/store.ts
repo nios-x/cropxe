@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { ALL_GUNS } from './shared/loot'
 import type { ModeId } from './shared/modes'
-import type { Friend, LobbyInfo, PlayerInfo, Profile, Standing } from './shared/protocol'
+import type { Friend, Leader, LobbyInfo, PlayerInfo, Profile, Standing } from './shared/protocol'
 import type { SkinId } from './shared/skins'
 import type { Zone } from './shared/zone'
 
@@ -24,6 +24,7 @@ type State = {
   /** Your rating before and after the last match, if it was a ranked one. */
   rated: { before: number; after: number } | null
   lobby: LobbyInfo | null
+  leaderboard: { leaders: Leader[]; you: Leader | null } | null
   friends: Friend[]
   requests: Friend[]
   invites: { from: string; code: string }[]
@@ -72,6 +73,7 @@ type State = {
 }
 
 let state: State = {
+  leaderboard: null,
   zip: null,
   screen: 'home',
   ready: false,

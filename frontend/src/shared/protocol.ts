@@ -20,6 +20,7 @@ export type ClientMessage =
   | { t: 'leave' }
   /** Join a lobby, or open a new one if there is no code. */
   | { t: 'lobby'; code: string | null }
+  | { t: 'leaderboard' }
   | { t: 'ready'; ready: boolean }
   | { t: 'switchSide' }
   /** Only the host can do these. `open` is for a ranked match, otherwise it is a custom game. */
@@ -72,6 +73,7 @@ export type ServerMessage =
   | { t: 'notice'; message: string }
   /** How your rating changed with the match that has just ended. */
   | { t: 'rated'; before: number; after: number }
+  | { t: 'leaderboard'; leaders: Leader[]; you: Leader | null }
   | ({ t: 'lobby' } & LobbyInfo)
   | { t: 'pong'; sent: number; now: number }
   | { t: 'error'; message: string }
@@ -159,6 +161,9 @@ export type PlayerState = {
   parachute: boolean
   zipping: boolean
 }
+
+/** Someone's place among everyone who has finished a match. */
+export type Leader = { place: number; id: string; name: string; tag: string; skin: SkinId; rating: number; wins: number; kills: number }
 
 export type Snapshot = {
   time: number

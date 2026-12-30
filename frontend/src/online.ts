@@ -27,7 +27,7 @@ let invitedTo = new URLSearchParams(location.search).get('lobby')
 type SceneMessage = ServerMessage | { t: 'snapshot'; snapshot: Snapshot }
 
 /** Messages that matter even when you are not in a match. */
-const OUTSIDE = new Set<ServerMessage['t']>(['pong', 'error', 'notice', 'account', 'rated', 'friends', 'invite', 'queued', 'lobby', 'match'])
+const OUTSIDE = new Set<ServerMessage['t']>(['pong', 'error', 'notice', 'account', 'rated', 'leaderboard', 'friends', 'invite', 'queued', 'lobby', 'match'])
 
 /** The connection to the game server, and what it says about the other players. */
 class Online {
@@ -120,6 +120,11 @@ class Online {
   /** As the host: puts someone else on the other team. */
   moveMember(id: number) {
     this.send({ t: 'moveMember', id })
+  }
+
+  /** Asks for the latest leaderboard. */
+  loadLeaderboard() {
+    this.send({ t: 'leaderboard' })
   }
 
   switchSide() {
@@ -245,6 +250,9 @@ class Online {
         break
       case 'rated':
         game.set({ rated: { before: message.before, after: message.after } })
+        break
+      case 'leaderboard':
+        game.set({ leaderboard: { leaders: message.leaders, you: message.you } })
         break
       case 'friends':
         game.set({ friends: message.friends, requests: message.requests })

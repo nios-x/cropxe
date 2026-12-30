@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useProgress } from '@react-three/drei'
 import { audio } from './audio'
 import { controls } from './controls'
+import { Leaderboard } from './Leaderboard'
 import { useDownloaded } from './loading'
 import { online } from './online'
 import { Ping } from './Ping'
@@ -15,7 +16,7 @@ import { stage } from './stage'
 import { game, useGame } from './store'
 import { Button, Icon, Wordmark } from './ui'
 
-type Sheet = 'agents' | 'friends' | 'settings' | null
+type Sheet = 'agents' | 'friends' | 'leaderboard' | 'settings' | null
 const roomy = matchMedia('(min-width: 64rem) and (min-height: 36rem)')
 
 /** The lobby: your party, and everything to get into a match with them. */
@@ -57,6 +58,7 @@ export function Home() {
         <Ping className="on-scene mr-1 text-sm roomy:text-base" />
         <Me />
         <Button aria-label="Agents" aria-pressed={sheet === 'agents'} className="px-3! roomy:hidden" onClick={() => toggle('agents')}><Icon name="agent" /></Button>
+        <Button aria-label="Leaderboard" aria-pressed={sheet === 'leaderboard'} className="px-3!" onClick={() => toggle('leaderboard')}><Icon name="trophy" /></Button>
         <FriendsButton open={sheet === 'friends'} onClick={() => toggle('friends')} />
         <Button aria-label="Settings" aria-pressed={sheet === 'settings'} className="px-3!" onClick={() => toggle('settings')}><Icon name="settings" /></Button>
       </header>
@@ -64,7 +66,8 @@ export function Home() {
       <main className="relative min-h-0 flex-1">
         <Notices />
         <Panel side="left" open={sheet === 'agents'}><Agents /></Panel>
-        <Panel side="right" open={sheet === 'friends'} instead={sheet === 'settings'}><Friends /></Panel>
+        <Panel side="right" open={sheet === 'friends'} instead={sheet === 'settings' || sheet === 'leaderboard'}><Friends /></Panel>
+        {sheet === 'leaderboard' && <Leaderboard />}
         {sheet === 'settings' && (
           <section aria-label="Settings" className="pointer-events-auto absolute inset-y-2 right-3 z-10 w-88 max-w-[calc(100%-1.5rem)] overflow-y-auto bg-ink/95 p-5 roomy:right-6 roomy:bottom-auto">
             <h2 className="mb-4 text-xl font-bold">Settings</h2>

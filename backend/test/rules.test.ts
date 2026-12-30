@@ -118,6 +118,21 @@ test('ranks go up with wins and never fall below zero', () => {
   assert.ok(places[0] > 1000 && places.at(-1)! < 1000)
 })
 
+test('the leaderboard puts the highest rank first and says where you are', () => {
+  const accounts = new Accounts(':memory:')
+  const ids = ['Ann', 'Ben', 'Cat', 'Dan'].map((name) => accounts.signIn(null, name, 'kite').profile.id)
+  const won = { solo: false, won: true, place: 1, kills: 0 }
+  assert.deepEqual(accounts.leaderboard(ids[0]), { leaders: [], you: null })
+  for (const id of ids.slice(0, 3)) accounts.record(id, id === ids[2], 1)
+  accounts.rate(ids[1], won)
+  const { leaders, you } = accounts.leaderboard(ids[0], 2)
+  // Cat has as many points as Ann, but has won a match
+  assert.deepEqual(leaders.map(({ place, name, rating }) => [place, name, rating]), [[1, 'Ben', 24], [2, 'Cat', 0]])
+  assert.deepEqual([you?.place, you?.name], [3, 'Ann'])
+  assert.equal(accounts.leaderboard(ids[3]).you, null)
+  accounts.close()
+})
+
 test('an account file from before there were ranks still opens', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'cropxey-')), 'old.db')
   const old = new DatabaseSync(file)

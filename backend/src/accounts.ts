@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { rateMatch } from '../../frontend/src/shared/ranks.ts'
-import type { Friend, Profile } from '../../frontend/src/shared/protocol.ts'
+import type { Friend, Leader, Profile } from '../../frontend/src/shared/protocol.ts'
 import { isSkinId, type SkinId } from '../../frontend/src/shared/skins.ts'
 
 type Row = { id: string; name: string; tag: string; skin: string; xp: number; matches: number; wins: number; kills: number; rating: number }
@@ -44,6 +44,7 @@ export class Accounts {
     // Added later: files from before that don't have it yet
     const columns = this.db.prepare('PRAGMA table_info(accounts)').all()
     if (!columns.some(({ name }) => name === 'rating')) this.db.exec('ALTER TABLE accounts ADD COLUMN rating INTEGER NOT NULL DEFAULT 0')
+    this.db.exec('CREATE INDEX IF NOT EXISTS account_ratings ON accounts (rating DESC, wins DESC, kills DESC, created) WHERE matches > 0')
   }
 
   /** Finds the account a token belongs to, or creates one. */
@@ -81,6 +82,16 @@ export class Accounts {
     const after = rateMatch(before, outcome)
     this.db.prepare('UPDATE accounts SET rating = ? WHERE id = ?').run(after, id)
     return { before, after }
+  }
+
+  /** The best players, and where `id` stands. Whoever has never finished a match has no place yet. */
+  leaderboard(id: string, count = 50): { leaders: Leader[]; you: Leader | null } {
+    const ranked = `SELECT *, row_number() OVER (ORDER BY rating DESC, wins DESC, kills DESC, created) AS place FROM accounts WHERE matches > 0`
+    const leader = ({ place, id, name, tag, skin, rating, wins, kills }: Row & { place: number }): Leader =>
+      ({ place, id, name, tag, skin: skinOf(skin), rating, wins, kills })
+    const leaders = this.db.prepare(`${ranked} ORDER BY place LIMIT ?`).all(count) as (Row & { place: number })[]
+    const you = this.db.prepare(`SELECT * FROM (${ranked}) WHERE id = ?`).get(id) as (Row & { place: number }) | undefined
+    return { leaders: leaders.map(leader), you: you ? leader(you) : null }
   }
 
   /** Asks for friendship, or accepts if the other one asked first. Returns what to tell the player. */

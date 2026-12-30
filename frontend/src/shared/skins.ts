@@ -1,9 +1,9 @@
 /** The keys are the names of the models in public/agents.glb. The two leads come first. */
 export const SKINS = {
   slate: { name: 'ig_sxoo', role: 'Bulwark', color: '#cfe6f7' },
-  kite: { name: 'Aksh23', role: 'Runner', color: '#ff7d66' },
   wren: { name: 'Wren', role: 'Demolition', color: '#f2b134' },
   nyra: { name: 'Nyra', role: 'Shadow', color: '#9a7bff' },
+  kite: { name: 'Aksh23', role: 'Runner', color: '#ff7d66' },
   lynx: { name: 'Lynx', role: 'Duellist', color: '#e8558a' },
   koda: { name: 'Koda', role: 'Scout', color: '#86b86d' },
   volt: { name: 'Volt', role: 'Hacker', color: '#3fd0e0' },
