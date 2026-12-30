@@ -1,0 +1,5 @@
+out/*
+!out/cropxe-trailer.mp4
+.cache/
+.film.sh
+.log.sh
