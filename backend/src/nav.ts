@@ -38,8 +38,32 @@ export class Nav {
   private outdoors: number[] = []
   private indoors: number[] = []
   private dry: number[] = []
+  /** The survey of the map, to start faster next time. */
+  readonly saved: Buffer
 
-  constructor(world: CollisionWorld) {
+  /** Surveying the map takes seconds, so pass the `saved` of an earlier one if the map is still the same. */
+  constructor(world: CollisionWorld, saved?: Buffer) {
+    if (saved) this.load(saved)
+    else this.survey(world)
+    this.saved = saved ?? Buffer.concat([new Uint8Array(this.height.buffer), this.links])
+    this.keepLargestArea()
+    this.outdoors = this.open.filter((cell) => {
+      const { x, z } = this.center(cell)
+      return !buildingAt(x, z)
+    })
+    const outside = new Set(this.outdoors)
+    this.indoors = this.open.filter((cell) => !outside.has(cell))
+    this.dry = this.outdoors.filter((cell) => this.height[cell] > SEA_LEVEL + 0.3)
+  }
+
+  private load(saved: Buffer) {
+    const bytes = new Uint8Array(saved) // a copy, as floats have to be aligned
+    this.height.set(new Float32Array(bytes.buffer, 0, this.height.length))
+    this.links.set(bytes.subarray(this.height.byteLength))
+  }
+
+  /** Finds out where you can stand, and between which places you can walk. */
+  private survey(world: CollisionWorld) {
     const down = new THREE.Vector3(0, -1, 0)
     const ray = new THREE.Ray(new THREE.Vector3(), down)
     const capsule = new Capsule()
@@ -96,14 +120,6 @@ export class Nav {
         this.links[next] |= 1 << (d + 4)
       }
     }
-    this.keepLargestArea()
-    this.outdoors = this.open.filter((cell) => {
-      const { x, z } = this.center(cell)
-      return !buildingAt(x, z)
-    })
-    const outside = new Set(this.outdoors)
-    this.indoors = this.open.filter((cell) => !outside.has(cell))
-    this.dry = this.outdoors.filter((cell) => this.height[cell] > SEA_LEVEL + 0.3)
   }
 
   get size() {

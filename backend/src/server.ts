@@ -8,7 +8,7 @@ import { isSkinId, type SkinId } from '../../frontend/src/shared/skins.ts'
 import { decodeInputs, type Profile, type ServerMessage } from '../../frontend/src/shared/protocol.ts'
 import { loadMap } from './map.ts'
 import { Matchmaker } from './matchmaker.ts'
-import { Nav } from './nav.ts'
+import { loadNav } from './navCache.ts'
 import { Accounts } from './accounts.ts'
 import { Duty, type DutyOptions } from './duty.ts'
 import { Lobbies } from './lobby.ts'
@@ -97,7 +97,7 @@ class Client implements Peer {
  * `data` the file to keep accounts in, `duty` how to share the work with a second server. */
 export async function startServer({ port, wait, data = ':memory:', duty: options }: { port: number; wait?: number; data?: string; duty?: DutyOptions }) {
   const map = await loadMap()
-  const nav = new Nav(new CollisionWorld(map))
+  const nav = loadNav(new CollisionWorld(map))
   const matchmaker = new Matchmaker(map, nav, { wait })
   const lobbies = new Lobbies(matchmaker)
   const accounts = new Accounts(data)
