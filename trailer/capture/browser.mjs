@@ -26,11 +26,11 @@ export async function openChrome({ width, height, scale = 1 }) {
     '--disable-lcd-text', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank',
   ], { stdio: 'ignore' })
   let target
-  for (let i = 0; i < 100 && !target; i++) {
+  for (let i = 0; i < 500 && !target; i++) {
     await sleep(120)
     target = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).then((all) => all.find(({ type }) => type === 'page')).catch(() => null)
   }
-  if (!target) throw new Error('Chrome did not start')
+  if (!target) { child.kill(); throw new Error('Chrome did not start') }
   const socket = new WebSocket(target.webSocketDebuggerUrl)
   await new Promise((done) => (socket.onopen = done))
   let closing = false

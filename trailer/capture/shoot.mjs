@@ -1,7 +1,7 @@
 // Films shots from shots.js.
 //   node capture/shoot.mjs --still 0.5,1.2 name …    pictures at those seconds → out/stills/
 //   node capture/shoot.mjs name …                    whole takes → out/takes/<name>.mkv, .wav (and .hud.mkv)
-//   options: --samples 6 --width 1280 --height 720 --scale 1.5 --graphics extreme
+//   options: --shots insta/shots.js --into tall --samples 6 --width 1280 --height 720 --scale 1.5 --graphics extreme
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,11 +12,13 @@ import { GAME, PORT, TRAILER, serve } from './serve.mjs'
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   still: { type: 'string' }, samples: { type: 'string' }, width: { type: 'string', default: '1280' }, height: { type: 'string', default: '720' },
   scale: { type: 'string', default: '1.5' }, graphics: { type: 'string', default: 'extreme' }, eval: { type: 'string' }, timing: { type: 'boolean' },
+  shots: { type: 'string', default: 'capture/shots.js' }, into: { type: 'string', default: '.' },
 } })
 const [width, height, scale] = [Number(values.width), Number(values.height), Number(values.scale)]
 const [W, H] = [Math.round(width * scale), Math.round(height * scale)]
 const out = join(TRAILER, 'out')
-for (const folder of ['stills', 'takes']) mkdirSync(join(out, folder), { recursive: true })
+const [stills, takes] = ['stills', 'takes'].map((folder) => join(out, folder, values.into))
+for (const folder of [stills, takes]) mkdirSync(folder, { recursive: true })
 
 let sink = null
 let loaded = false
@@ -48,7 +50,7 @@ async function load() {
     window.D = await import('/trailer/capture/director.js')
     await wait(200)
     await D.prepare()
-    window.S = (await import('/trailer/capture/shots.js')).shots
+    window.S = (await import('/trailer/${values.shots}')).shots
     await clock.start()
   `)
 }
@@ -99,9 +101,9 @@ try {
         let picture = null
         sink = (_, body) => void (picture = body)
         await page.run(`const pixels = await D.frame(shot, ${at}, { samples: ${samples}, shutter: ${info.shutter ?? 0.5} }); await fetch('/frame', { method: 'POST', body: pixels })`)
-        const file = join(out, 'stills', `${name}-${time.toFixed(2)}.jpg`)
+        const file = join(stills, `${name}-${time.toFixed(2)}.jpg`)
         if (info.hud) {
-          const over = join(out, 'stills', `.hud-${PORT}.png`)
+          const over = join(stills, `.hud-${PORT}.png`)
           writeFileSync(over, await hud())
           const mix = ffmpeg([...raw, '-i', over, '-filter_complex', '[0][1]overlay=format=rgb', '-frames:v', '1', '-q:v', '2', file])
           await mix.write(picture); await mix.end()
@@ -112,8 +114,8 @@ try {
         console.log(file)
       }
     } else {
-      const video = ffmpeg([...raw, '-c:v', 'libx264', '-preset', 'veryfast', '-qp', '9', '-pix_fmt', 'yuv444p', '-color_range', 'pc', '-colorspace', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=pc', join(out, 'takes', `${name}.mkv`)])
-      const over = info.hud && ffmpeg(['-f', 'image2pipe', '-c:v', 'png', '-framerate', '60', '-i', '-', '-c:v', 'ffv1', '-pix_fmt', 'bgra', join(out, 'takes', `${name}.hud.mkv`)])
+      const video = ffmpeg([...raw, '-c:v', 'libx264', '-preset', 'veryfast', '-qp', '9', '-pix_fmt', 'yuv444p', '-color_range', 'pc', '-colorspace', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=pc', join(takes, `${name}.mkv`)])
+      const over = info.hud && ffmpeg(['-f', 'image2pipe', '-c:v', 'png', '-framerate', '60', '-i', '-', '-c:v', 'ffv1', '-pix_fmt', 'bgra', join(takes, `${name}.hud.mkv`)])
       sink = (_, body) => video.write(body)
       if (info.hud) {
         for (let n = 0; n < count; n++) {
@@ -131,7 +133,7 @@ try {
       sink = (_, body) => void (sound = body)
       await page.run(`const samples = await D.recordSound(${info.seconds + 2.5}); if (samples) await fetch('/frame', { method: 'POST', body: samples })`)
       if (sound) {
-        const wav = ffmpeg(['-f', 'f32le', '-ar', '48000', '-ac', '2', '-i', '-', '-c:a', 'pcm_f32le', join(out, 'takes', `${name}.wav`)])
+        const wav = ffmpeg(['-f', 'f32le', '-ar', '48000', '-ac', '2', '-i', '-', '-c:a', 'pcm_f32le', join(takes, `${name}.wav`)])
         await wav.write(sound); await wav.end()
       }
       const took = (Date.now() - began) / 1000
