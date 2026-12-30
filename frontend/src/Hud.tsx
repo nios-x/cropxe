@@ -215,7 +215,7 @@ function Score() {
           </>
         )}
       </div>
-      <p className="text-sm" style={{ color: untilMove > 10 ? 'white' : '#ff9df6' }}>
+      <p className="text-sm font-semibold" style={{ color: untilMove > 10 ? 'white' : '#ff9df6' }}>
         {untilMove > 0
           ? `Zone shrinks in ${clockText(untilMove)}`
           : untilStop > 0 ? `Zone shrinking, ${clockText(untilStop)} left` : 'Zone closed'}
@@ -301,7 +301,7 @@ function Banner() {
   return (
     <div className={`absolute inset-x-0 top-[22%] text-center ${shadow}`} role="status">
       <p className="text-4xl font-bold">{title}</p>
-      {detail && <p className="mt-2 text-sm">{detail}</p>}
+      {detail && <p className="mt-2 font-semibold">{detail}</p>}
     </div>
   )
 }
@@ -328,7 +328,7 @@ function Health() {
   return (
     <div className={`absolute flex w-60 flex-col gap-2 ${isTouch ? 'bottom-24 left-1/2 w-52! -translate-x-1/2' : 'bottom-5 left-4'}`}>
       {mates.map(({ id, name }) => (
-        <div key={id} className={`text-xs ${shadow} ${team[id] ? '' : 'opacity-50'}`}>
+        <div key={id} className={`text-xs font-semibold ${shadow} ${team[id] ? '' : 'opacity-50'}`}>
           <span style={{ color: FRIEND }}>{name}</span>{!team[id] && ' is out'}
           <Bar value={team[id] ?? 0} className="mt-0.5 h-1.5 w-40" />
         </div>
@@ -408,7 +408,7 @@ function Weapons() {
           className={`ml-2 grid h-9 place-items-center whitespace-nowrap ${panel} px-2.5 text-sm ${inMatch && walls === 0 ? 'opacity-50' : ''}`}
           style={{ boxShadow: 'inset 0 -2px #8fe3ff' }}
         >
-          Q Gloo wall{inMatch && ` ×${walls}`}
+          Q Gloo wall{inMatch && ` x${walls}`}
         </li>}
       </ol>
     </div>
@@ -420,7 +420,7 @@ const Key = ({ children }: { children: string }) => (
 )
 
 const KEYS = [
-  ['WASD', 'Move'], ['Space', 'Jump'], ['Shift', 'Crouch'], ['R', 'Reload'], ['Q', 'Gloo wall'], ['F', 'Zipline'], ['1–6', 'Guns'], ['V', 'Knife'], ['Y', 'Inspect'], ['Click', 'Fire or slash'], ['Right-click', 'Aim or stab'],
+  ['WASD', 'Move'], ['Space', 'Jump'], ['Shift', 'Crouch'], ['R', 'Reload'], ['Q', 'Gloo wall'], ['F', 'Zipline'], ['1-6', 'Guns'], ['E', 'Quick slash'], ['V', 'Knife'], ['Y', 'Inspect'], ['Click', 'Fire or slash'], ['Right-click', 'Aim or stab'],
 ]
 
 /** Shown while the mouse is free. A click anywhere outside the settings goes on with the game. */
@@ -436,7 +436,7 @@ function Pause() {
   return (
     <div className="pause pointer-events-auto absolute inset-0 z-10 flex cursor-pointer flex-col items-center justify-center gap-5 overflow-y-auto bg-ink/75 p-4 flat:flex-row flat:gap-8" onClick={resume}>
       <div className="flex min-w-0 flex-col items-center gap-5">
-      <Button look="play" autoFocus className="condensed min-h-16 w-80 max-w-full flat:w-64 shrink-0 text-4xl uppercase tracking-wide" onClick={resume}>Play</Button>
+      <Button look="play" autoFocus className="min-h-16 w-80 max-w-full flat:w-64 shrink-0 text-4xl tracking-wide" onClick={resume}>Play</Button>
       <p className="-mt-3">{isTouch ? 'Tap' : 'Click'} anywhere to play.{inMatch && ' The match goes on without you.'}</p>
       {!isTouch && (
         <dl className="flex max-w-xl flex-wrap justify-center gap-x-5 gap-y-2">

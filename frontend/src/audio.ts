@@ -1,4 +1,5 @@
 import type { Vector3 } from 'three'
+import { GUNSHOTS, gunshot, reloading } from './gunSounds'
 import { settings } from './settings'
 
 type Point = { x: number; y: number; z: number }
@@ -7,6 +8,8 @@ type Noise = { filter?: BiquadFilterType; from: number; to?: number; q?: number;
 
 const VOLUME_KEY = 'cropxey-volume'
 const HEARING = 130
+/** For every gun; the ones that fire quickly are held back a little. */
+const LOUDNESS = [0.62, 1.15, 1.05, 0.6, 0.8, 0.8]
 const MAX_VOICES = 60
 /** On slow devices. */
 const FEW_VOICES = 10
@@ -26,6 +29,9 @@ class GameAudio {
   private ear: Point = { x: 0, y: 0, z: 0 }
   private lastImpact = 0
   private lastArc = new Map<number, number>()
+  private gunshots: AudioBuffer[][] = []
+  /** By how long they take. */
+  private reloads = new Map<number, AudioBuffer>()
 
   /** Browsers only allow sound after a click or key press; call this from one. */
   unlock() {
@@ -35,9 +41,9 @@ class GameAudio {
     this.master = context.createGain()
     this.master.gain.value = this.volume
     const limiter = context.createDynamicsCompressor()
-    limiter.threshold.value = -14
+    limiter.threshold.value = -10
     limiter.ratio.value = 6
-    limiter.attack.value = 0.002
+    limiter.attack.value = 0.005
     this.master.connect(limiter).connect(context.destination)
 
     this.noiseBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
@@ -56,6 +62,8 @@ class GameAudio {
     wet.gain.value = 0.35
     this.echo.connect(wet).connect(this.master)
     this.startAmbience()
+    // One at a time, so that nothing stutters
+    for (let weapon = 0; weapon < GUNSHOTS; weapon++) setTimeout(() => this.gunshots[weapon] ?? this.prepare(weapon), 300 + weapon * 250)
   }
 
   setVolume(volume: number) {
@@ -85,36 +93,40 @@ class GameAudio {
 
   /** Leave `at` out for your own gun. */
   shot(weapon: number, at?: Point) {
-    const out = this.output(at, 1, true)
+    const out = this.output(at, LOUDNESS[weapon], true)
     if (!out) return
-    switch (weapon) {
-      case 0: // Solar Repeater
-        this.tone(out, { type: 'sawtooth', from: 1250, to: 190, time: 0.09, gain: 0.16 })
-        this.tone(out, { type: 'triangle', from: 240, to: 70, time: 0.08, gain: 0.35 })
-        this.noise(out, { filter: 'highpass', from: 2600, time: 0.05, gain: 0.16 })
-        break
-      case 1: // Phantom Rail
-        this.noise(out, { filter: 'lowpass', from: 7000, to: 300, time: 0.35, gain: 0.7 })
-        this.tone(out, { from: 160, to: 32, time: 0.5, gain: 0.9 })
-        this.tone(out, { type: 'sawtooth', from: 3200, to: 220, time: 0.45, gain: 0.14 })
-        this.tone(out, { from: 880, to: 1760, time: 0.3, gain: 0.05, delay: 0.5 })
-        break
-      case 2: // Ember Scatter
-        this.noise(out, { filter: 'lowpass', from: 4200, to: 180, time: 0.3, gain: 0.95 })
-        this.tone(out, { from: 130, to: 38, time: 0.25, gain: 0.9 })
-        this.noise(out, { filter: 'bandpass', from: 1500, q: 4, time: 0.05, gain: 0.35, delay: 0.32 })
-        break
-      case 3: // Tide Burst
-        this.tone(out, { type: 'square', from: 820, to: 260, time: 0.07, gain: 0.13 })
-        this.tone(out, { from: 330, to: 90, time: 0.08, gain: 0.35 })
-        this.noise(out, { filter: 'bandpass', from: 3200, q: 1.5, time: 0.05, gain: 0.3 })
-        break
-      case 4: // Bubble Blaster
-        this.tone(out, { from: 170, to: 620, time: 0.12, gain: 0.5 })
-        this.tone(out, { from: 720, to: 260, time: 0.16, gain: 0.18, delay: 0.06 })
-        this.noise(out, { filter: 'lowpass', from: 900, time: 0.08, gain: 0.25 })
-        break
+    const sounds = this.gunshots[weapon] ?? this.prepare(weapon)
+    if (sounds.length > 0) this.sample(out, sounds[Math.floor(Math.random() * sounds.length)], 0.96 + Math.random() * 0.08)
+  }
+
+  /** Works out how a gun sounds. Slow devices get one simpler version of each. */
+  private prepare(weapon: number) {
+    const sounds: AudioBuffer[] = (this.gunshots[weapon] = [])
+    if (weapon >= GUNSHOTS) return sounds
+    const cheap = settings.get().graphics === 'low'
+    for (let i = 0; i < (cheap ? 1 : 3); i++) sounds.push(this.toBuffer((rate) => gunshot(weapon, rate), cheap))
+    return sounds
+  }
+
+  private toBuffer(make: (rate: number) => Float32Array<ArrayBuffer>, cheap = false) {
+    const rate = cheap ? 22050 : 44100
+    const samples = make(rate)
+    const buffer = this.context!.createBuffer(1, samples.length, rate)
+    buffer.copyToChannel(samples, 0)
+    return buffer
+  }
+
+  private sample(out: AudioNode, buffer: AudioBuffer, speed = 1) {
+    const source = this.context!.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = speed
+    source.connect(out)
+    this.voices++
+    source.onended = () => {
+      this.voices--
+      out.disconnect()
     }
+    source.start()
   }
 
   /** A knife through the air. */
@@ -188,14 +200,10 @@ class GameAudio {
 
   /** The old magazine comes out, a new one goes in, and the gun is cocked. */
   reload(time: number) {
-    const out = this.output(undefined, 0.8)
+    const out = this.output(undefined, 0.75)
     if (!out) return
-    this.noise(out, { filter: 'bandpass', from: 1800, q: 5, time: 0.06, gain: 0.7, delay: 0.12 })
-    this.tone(out, { type: 'triangle', from: 420, to: 180, time: 0.09, gain: 0.25, delay: 0.12 })
-    this.noise(out, { filter: 'bandpass', from: 1100, q: 4, time: 0.08, gain: 0.9, delay: time * 0.6 })
-    this.tone(out, { type: 'triangle', from: 190, to: 330, time: 0.08, gain: 0.35, delay: time * 0.6 })
-    this.noise(out, { filter: 'bandpass', from: 2600, q: 5, time: 0.05, gain: 0.8, delay: time * 0.86 })
-    this.noise(out, { filter: 'bandpass', from: 1700, q: 5, time: 0.05, gain: 0.8, delay: time * 0.86 + 0.08 })
+    if (!this.reloads.has(time)) this.reloads.set(time, this.toBuffer((rate) => reloading(time, rate)))
+    this.sample(out, this.reloads.get(time)!)
   }
 
   parachute(at?: Point) {

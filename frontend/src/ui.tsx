@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes } from 'react'
 
 const LOOKS = {
   /** The one thing to do here. */
-  play: 'bg-sun text-ink hover:bg-white active:translate-y-px disabled:bg-slate-600 disabled:text-slate-200',
+  play: 'bg-sun bg-linear-to-br from-[#ffe14d] via-[#ffb52e] to-[#ff7a1a] text-ink hover:bg-white hover:bg-none active:translate-y-px disabled:bg-slate-600 disabled:bg-none disabled:text-slate-200',
   plain: 'bg-ink/80 text-white hover:bg-slate-700 active:translate-y-px aria-pressed:bg-white aria-pressed:text-ink disabled:text-slate-400',
   quiet: 'text-slate-200 hover:bg-white/15 hover:text-white',
 }
@@ -41,17 +41,7 @@ export const Icon = ({ name, className = 'size-5' }: { name: IconName; className
   </svg>
 )
 
-const LETTERS = [
-  'M56 8H20L7 21V59L20 72H56',
-  'M7 80V8H43L52 17V36L43 45H7M29 45 53 80',
-  'M20 8H40L53 21V59L40 72H20L7 59V21Z',
-  'M7 80V8H43L53 18V39L43 49H7',
-  'M6 1 54 79M54 1 6 79',
-  'M54 8H7V72H54M7 40H46',
-]
-
+/** The small letters look different: this o has a dot in it, like a sight. */
 export const Wordmark = ({ className }: { className: string }) => (
-  <svg viewBox="0 0 407 80" className={className} fill="none" stroke="currentColor" strokeWidth="15" role="img" aria-label="Cropxe">
-    {LETTERS.map((path, i) => <path key={path} d={path} transform={`translate(${i * 70.5})`} />)}
-  </svg>
+  <span role="img" aria-label="Cropxe" className={`wordmark ${className}`}>CRoPXe</span>
 )

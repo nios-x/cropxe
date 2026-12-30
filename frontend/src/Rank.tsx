@@ -31,7 +31,7 @@ export function RankProgress({ rating, before, className = '' }: { rating: numbe
           <b className="text-lg" style={{ color }}>{name}</b>
           {news && <span className="font-semibold">{news}</span>}
           <span className="ml-auto tabular-nums">
-            {change !== null && <b className={change < 0 ? 'text-[#ff8a7f]' : 'text-[#7df0a0]'}>{change < 0 ? '−' : '+'}{Math.abs(change)} </b>}
+            {change !== null && <b className={change < 0 ? 'text-[#ff8a7f]' : 'text-[#7df0a0]'}>{change < 0 ? '-' : '+'}{Math.abs(change)} </b>}
             {points}{needed && ` / ${needed}`}
           </span>
         </p>

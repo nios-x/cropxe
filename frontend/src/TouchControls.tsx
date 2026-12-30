@@ -52,6 +52,11 @@ export function TouchControls() {
         <>
           <Hold name={knife ? 'knife' : 'fire'} label={knife ? 'Slash' : 'Fire'} button={BUTTON.fire} className="bottom-16 right-20 size-20 bg-[#e8402f]/60! text-white" iconClass="size-10" />
           {!knife && <Hold name="reload" label="Reload" button={BUTTON.reload} className="bottom-4 right-24 size-11" />}
+          {!knife && (
+            <button aria-label="Quick slash" className={`${round} bottom-16 right-[10.75rem] size-12`} onPointerDown={() => controls.quickSlash()}>
+              <Icon name="knife" className="size-6" />
+            </button>
+          )}
           {knife
             ? <Hold name="jump" label="Stab" button={BUTTON.aim} className="bottom-[9.5rem] right-20 size-14" />
             : <Switch name="aim" label="Aim" button={BUTTON.aim} className="bottom-[9.5rem] right-20 size-14" />}

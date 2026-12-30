@@ -339,14 +339,16 @@ function createLabel(name: string) {
   canvas.width = 256
   canvas.height = 64
   const context = canvas.getContext('2d')!
-  context.font = 'bold 34px ui-monospace, Consolas, monospace'
+  context.font = "bold 36px 'Dune Rise', sans-serif"
   context.textAlign = 'center'
   context.textBaseline = 'middle'
   context.lineWidth = 7
   context.strokeStyle = 'rgba(4, 16, 32, 0.85)'
-  context.strokeText(name, 128, 32, 244)
+  // As everywhere else, see index.css
+  const text = name.toLowerCase()
+  context.strokeText(text, 128, 32, 244)
   context.fillStyle = '#8fd8ff'
-  context.fillText(name, 128, 32, 244)
+  context.fillText(text, 128, 32, 244)
   const material = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false, sizeAttenuation: false })
   const label = new THREE.Sprite(material)
   label.scale.set(0.15, 0.0375, 1)

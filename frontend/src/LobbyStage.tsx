@@ -83,6 +83,37 @@ function glowOf(skin: SkinId) {
   return new THREE.Color().setHSL(h, 0.95, 0.55)
 }
 
+const BEHIND = 2.4 // metres
+/** Dims the island behind everybody, with light in the colour of your agent. */
+function createBackdrop() {
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 40),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uTime: shared.uTime, uColor: { value: new THREE.Color() } },
+      vertexShader: glowVertex,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform vec3 uColor;
+        varying vec3 vAt;
+        void main() {
+          vec2 p = vAt.xy - vec2(0.0, 1.25);
+          float r = length(p), angle = atan(p.y, p.x);
+          float ring = smoothstep(0.02, 0.0, abs(r - 1.32)) * step(0.3, fract(angle * 0.4775 + uTime * 0.03));
+          ring += smoothstep(0.045, 0.0, abs(r - 1.46)) * step(0.93, fract(angle * 7.639 - uTime * 0.05)) * 0.7;
+          float light = exp(-r * r * 0.55);
+          float rays = 0.75 + 0.25 * sin(angle * 9.0 + uTime * 0.25) * sin(angle * 5.0 - uTime * 0.17);
+          vec3 color = mix(vec3(0.004, 0.012, 0.035), uColor, clamp(light * rays * 0.6 + ring, 0.0, 1.0));
+          gl_FragColor = vec4(color, 0.62 + ring * 0.38);
+        }
+      `,
+    }),
+  )
+  backdrop.renderOrder = -1
+  return backdrop
+}
+
 const MOTES = 90
 /** Sparks drifting up through the air. */
 function createMotes() {
@@ -125,19 +156,23 @@ export function LobbyStage({ guns, world }: { guns: GunModel[]; world: Collision
     group: new THREE.Group(),
     people: new Map<number, { body: Character; turn: number; x: number; glow: ReturnType<typeof createFloorGlow> | null }>(),
     motes: settings.get().graphics === 'low' ? null : createMotes(),
+    backdrop: settings.get().graphics === 'low' ? null : createBackdrop(),
     floorAt: (x: number, z: number) => world.rayIntersect(new THREE.Ray(new THREE.Vector3(x, 30, z), new THREE.Vector3(0, -1, 0)))?.position.y ?? stage.floor,
   }), [world])
 
   // The detailed agents are a large file, so they follow once everything else is there
   useEffect(() => {
     if (!ready || agents.near || settings.get().graphics === 'low') return
+    let gone = false
     new GLTFLoader().loadAsync(AGENTS_NEAR_URL).then(
       ({ scene }) => {
-        agents.near = readAgents(scene)
-        takeFaces(gl, guns)
+        agents.near ??= readAgents(scene)
+        // The graphics may have been changed in the meantime, and this renderer with them
+        if (!gone) takeFaces(gl, guns)
       },
       () => {}, // the simpler ones will do
     )
+    return () => void (gone = true)
   }, [ready, gl, guns])
 
   // oxlint-disable-next-line react/immutability
@@ -154,6 +189,14 @@ export function LobbyStage({ guns, world }: { guns: GunModel[]; world: Collision
       line.motes.position.set(stage.x, stage.floor, stage.z)
       uColor.value.copy(glowOf(members[0].skin))
       uSize.value = size.height * viewport.dpr * camera.projectionMatrix.elements[5]
+    }
+    if (line.backdrop) {
+      if (!line.backdrop.parent) line.group.add(line.backdrop)
+      // Behind you as seen from the camera, or behind the middle of the party
+      const x = stage.x + (members.length === 1 ? stage.spots[0]?.offset ?? 0 : 0)
+      const away = camera.position.z - stage.z
+      line.backdrop.position.set(camera.position.x + ((x - camera.position.x) * (away + BEHIND)) / away, stage.floor, stage.z - BEHIND)
+      line.backdrop.material.uniforms.uColor.value.copy(glowOf(members[0].skin))
     }
     for (const [id, { body, glow }] of line.people) {
       if (members.some((member) => member.id === id && member.skin === body.skin)) continue

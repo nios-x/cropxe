@@ -32,10 +32,11 @@ export function Home() {
       stage.covered = {
         top: (top.current?.offsetHeight ?? 0) + 44,
         bottom: (bottom.current?.offsetHeight ?? 0) + 4,
-        left: side * 260,
-        right: side * 310,
+        left: side * 330,
+        right: side * (sheet === 'leaderboard' ? 620 : 350),
       }
     }
+    measure()
     const observer = new ResizeObserver(measure)
     observer.observe(top.current!)
     observer.observe(bottom.current!)
@@ -44,17 +45,20 @@ export function Home() {
       observer.disconnect()
       roomy.removeEventListener('change', measure)
     }
-  }, [])
+  }, [sheet])
 
   const toggle = (next: Sheet) => {
     audio.click()
     setSheet(sheet === next ? null : next)
   }
   return (
-    <div className="pointer-events-none absolute inset-0 isolate flex select-none flex-col bg-[linear-gradient(rgb(8_18_36/0.55),transparent_22%,transparent_58%,rgb(8_18_36/0.8))]">
+    <div className="pointer-events-none absolute inset-0 isolate flex select-none flex-col bg-[linear-gradient(rgb(8_18_36/0.7),transparent_24%,transparent_52%,rgb(8_18_36/0.92)),linear-gradient(90deg,rgb(8_18_36/0.55),transparent_32%,transparent_72%,rgb(8_18_36/0.4))]">
       <Loading />
       <header ref={top} className="flex items-center gap-2 max-sm:flex-wrap max-sm:justify-end px-4 pt-3 roomy:gap-3 roomy:px-6 roomy:pt-5">
-        <h1 className="mr-auto"><Wordmark className="h-5 text-white roomy:h-8" /></h1>
+        <div className="mr-auto">
+          <h1><Wordmark className="text-3xl roomy:text-5xl" /></h1>
+          <Creator className="on-scene mt-1 text-xs roomy:text-sm" />
+        </div>
         <Ping className="on-scene mr-1 text-sm roomy:text-base" />
         <Me />
         <Button aria-label="Agents" aria-pressed={sheet === 'agents'} className="px-3! roomy:hidden" onClick={() => toggle('agents')}><Icon name="agent" /></Button>
@@ -81,8 +85,11 @@ export function Home() {
 }
 
 const TIPS = isTouch
-  ? ['Every agent plays the same, so pick the one you like.', 'A gloo wall stops bullets. Put one up while you reload.', 'The knife makes you run faster.', 'Crouch to make your shots land closer together.']
-  : ['Press V for the knife. You run faster with it in your hand.', 'Right-click with the knife to stab. From behind it does double damage.', 'Press Q for a gloo wall. It stops bullets while you reload.', 'Want to fight your friends? Pick Custom and put them on the other team.', 'In a battleground you land with only a knife. Look for guns on the ground.']
+  ? ['Every agent plays the same, so pick the one you like.', 'A gloo wall stops bullets. Put one up while you reload.', 'The knife makes you run faster.', 'Tap the knife button to slash without putting your gun away.', 'Crouch to make your shots land closer together.']
+  : ['Press E to slash with the knife and go straight back to your gun.', 'Press V for the knife. You run faster with it in your hand.', 'Right-click with the knife to stab. From behind it does double damage.', 'Press Q for a gloo wall. It stops bullets while you reload.', 'Want to fight your friends? Pick Custom and put them on the other team.', 'In a battleground you land with only a knife. Look for guns on the ground.']
+
+/** Places on the island. The first one is also in index.html. */
+const SCENES = ['/loading.webp', '/loading-2.webp', '/loading-3.webp']
 
 /** Covers everything until the island is there. index.html shows the same picture even earlier. */
 function Loading() {
@@ -90,6 +97,8 @@ function Loading() {
   const loaded = useDownloaded()
   const [gone, setGone] = useState(ready)
   const [tip, setTip] = useState(() => Math.floor(Math.random() * TIPS.length))
+  const [turn, setTurn] = useState(0)
+  const [scenes, setScenes] = useState([SCENES[0]])
   // More files turn up while the first ones load, but the bar never goes back
   const [furthest, setFurthest] = useState(0)
   // Drawing everything for the first time takes a moment too
@@ -97,19 +106,35 @@ function Loading() {
   if (progress > furthest) setFurthest(progress)
   useEffect(() => {
     if (gone) return
-    const timer = setInterval(() => setTip((tip) => (tip + 1) % TIPS.length), 5000)
+    const timer = setInterval(() => {
+      setTip((tip) => (tip + 1) % TIPS.length)
+      setTurn((turn) => turn + 1)
+    }, 5000)
     return () => clearInterval(timer)
   }, [gone])
   if (gone) return null
   return (
     <div className={`loading z-50 transition-opacity duration-500 ${ready ? 'opacity-0' : 'pointer-events-auto'}`} onTransitionEnd={(e) => e.target === e.currentTarget && setGone(true)}>
-      <img src="/ig_sxoo.webp" alt="" width={720} height={1440} />
+      {SCENES.map((src, i) => (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          width={1920}
+          height={1080}
+          fetchPriority={i === 0 ? 'high' : 'low'}
+          onLoad={() => setScenes((scenes) => scenes.includes(src) ? scenes : [...scenes, src])}
+          className="transition-opacity duration-1000"
+          style={{ opacity: src === scenes[turn % scenes.length] ? 1 : 0 }}
+        />
+      ))}
       <div className="shade" />
       <Wordmark className="" />
-      <div role="status" className="absolute inset-x-[6vw] bottom-6 z-10 roomy:bottom-10">
+      <div role="status" className="absolute inset-x-[6vw] bottom-6 roomy:bottom-10">
+        <Creator className="mb-3 text-sm roomy:text-base" />
         <div className="flex items-end justify-between gap-6">
           <p className="min-h-[2lh] max-w-xl content-end text-balance text-base roomy:text-lg">{TIPS[tip]}</p>
-          <p className="condensed text-4xl font-bold leading-none tabular-nums roomy:text-6xl">{Math.round(furthest)}%</p>
+          <p className="text-4xl font-bold leading-none tabular-nums roomy:text-6xl">{Math.round(furthest)}</p>
         </div>
         <div className="mt-3 h-1.5 bg-white/20"><div className="h-full bg-sun transition-[width] duration-300" style={{ width: `${furthest}%` }} /></div>
       </div>
@@ -117,11 +142,21 @@ function Loading() {
   )
 }
 
+/** Who made the game. */
+const Creator = ({ className }: { className: string }) => (
+  <p className={className}>
+    Created by{' '}
+    <a href="https://x.com/soumya_7708" target="_blank" rel="noreferrer" className="pointer-events-auto inline-flex items-center gap-1 font-semibold hover:text-sun">
+      <svg viewBox="0 0 24 24" className="size-[0.85em]" fill="currentColor" role="img" aria-label="X"><path d="M14.2 10.200 22.700.5h-2L13.300 8.900 7.400.5H.6l8.900 12.800L.6 23.500h2l7.800-8.900 6.200 8.900h6.800ZM3.300 2h3.100l14.300 20h-3.100Z" /></svg>soumya_7708
+    </a>
+  </p>
+)
+
 type PanelProps = { side: 'left' | 'right'; open: boolean; instead?: boolean; children: React.ReactNode }
 /** Beside the party where there is room, and opened with a button where there isn't. */
 const Panel = ({ side, open, instead, children }: PanelProps) => (
   <div
-    className={`pointer-events-auto absolute inset-y-2 z-10 w-72 overflow-y-auto tight:bg-ink/95 tight:p-4 ${side === 'left' ? 'left-3 roomy:left-6 roomy:w-56' : 'right-3 roomy:right-6'} ${open ? '' : 'hidden'} ${instead ? '' : 'roomy:block'}`}
+    className={`pointer-events-auto absolute inset-y-2 z-10 w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto tight:bg-ink/95 tight:p-4 ${side === 'left' ? 'left-3 roomy:left-6 roomy:w-72' : 'right-3 roomy:right-6'} ${open ? '' : 'hidden'} ${instead ? '' : 'roomy:block'}`}
   >
     {children}
   </div>
@@ -233,7 +268,7 @@ function MemberLabel({ member: { name, side, ready, playing, rating }, host, tea
       <p className="flex items-center justify-center gap-1.5 text-lg font-bold"><RankBadge rating={rating} /><span className="truncate">{name}</span></p>
       <p className={`text-sm font-semibold ${ready ? 'text-[#7df0a0]' : ''}`}>
         {state}
-        {teams && <span style={{ color: SIDES[side].color }}> · {SIDES[side].name}</span>}
+        {teams && <span style={{ color: SIDES[side].color }}> / {SIDES[side].name}</span>}
       </p>
     </div>
   )
@@ -245,9 +280,9 @@ function Agents() {
   const ready = useGame((state) => state.ready)
   const skin: SkinId = ready ? me?.skin ?? online.look.skin : LEADS[0]
   return (
-    <section aria-label="Your agent" className="roomy:pt-3">
-      <h2 className="on-scene condensed text-5xl font-bold leading-none" style={{ color: SKINS[skin].color }}>{SKINS[skin].name}</h2>
-      <p className="on-scene mt-1 text-lg">{SKINS[skin].role}</p>
+    <section aria-label="Your agent" className="roomy:bg-ink/75 roomy:p-4">
+      <h2 className="truncate text-4xl leading-none" style={{ color: SKINS[skin].color }}>{SKINS[skin].name}</h2>
+      <p className="mt-1 text-sm text-slate-200">{SKINS[skin].role}</p>
       {ready && <div className="mt-3 grid grid-cols-6 gap-1.5" role="radiogroup" aria-label="Agents">
         {SKIN_IDS.map((id) => (
           <label key={id} title={SKINS[id].name} className={`cut cursor-pointer bg-ink/75 transition-colors hover:bg-slate-600 has-checked:bg-(--agent) has-focus-visible:bg-white ${LEADS.includes(id) ? 'col-span-3' : 'col-span-2'}`} style={{ '--agent': SKINS[id].color } as React.CSSProperties}>
@@ -259,17 +294,22 @@ function Agents() {
                 audio.draw()
               }}
             />
-            <span className="block aspect-square">
-              {faces && <img src={faces[id]} alt={SKINS[id].name} className="size-full" />}
+            <span className={`block overflow-hidden ${LEADS.includes(id) ? 'aspect-[3/2]' : 'aspect-[5/4]'}`}>
+              {faces && <img src={faces[id]} alt={SKINS[id].name} className={LEADS.includes(id) ? 'mx-auto h-[125%]' : 'mx-auto h-[115%]'} />}
             </span>
           </label>
         ))}
       </div>}
-      {ready && me && <RankProgress rating={me.rating} className="on-scene mt-4" />}
+      {ready && me && <RankProgress rating={me.rating} className="mt-4" />}
       {me && me.matches > 0 && (
-        <p className="on-scene mt-3 tabular-nums">
-          {me.matches} {me.matches === 1 ? 'match' : 'matches'}, {me.wins} won<br />{me.kills} {me.kills === 1 ? 'kill' : 'kills'}
-        </p>
+        <dl className="mt-3 grid grid-cols-3 gap-1.5 text-center">
+          {([['Matches', me.matches], ['Wins', me.wins], ['Kills', me.kills]] as const).map(([label, value]) => (
+            <div key={label} className="flex flex-col-reverse bg-white/10 py-1.5">
+              <dt className="text-xs text-slate-300">{label}</dt>
+              <dd className="text-xl leading-tight">{value}</dd>
+            </div>
+          ))}
+        </dl>
       )}
     </section>
   )
@@ -464,18 +504,20 @@ function Modes({ editable }: { editable: boolean }) {
           </label>
         ))}
       </div>
-      <div role="radiogroup" aria-label="Mode" className="-ml-2 flex flex-wrap items-baseline">
+      <div role="radiogroup" aria-label="Mode" className={`grid max-w-4xl gap-1.5 roomy:gap-2.5 ${editable ? 'grid-cols-[1fr_1fr_1fr_1.7fr]' : 'grid-cols-[12rem]'}`}>
         {(Object.keys(MODES) as ModeId[]).map((id) => (
-          <label key={id} className={`on-scene condensed pointer-events-auto px-2 text-2xl font-bold uppercase leading-tight has-focus-visible:outline-2 roomy:text-4xl ${mode === id ? 'text-sun' : editable ? 'cursor-pointer text-white/75 hover:text-white' : 'hidden'}`}>
+          <label key={id} className={`cut group pointer-events-auto relative isolate flex h-14 items-end overflow-hidden bg-ink p-2 has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 flat:h-11 roomy:h-26 roomy:p-3 ${mode === id ? '' : editable ? 'cursor-pointer' : 'hidden'}`}>
+            <img src={`/modes/${id}.webp`} alt="" className={`absolute inset-0 -z-10 size-full object-cover transition duration-300 ${mode === id ? 'scale-105' : 'brightness-[0.55] saturate-50 group-hover:scale-105 group-hover:brightness-90 group-hover:saturate-100'}`} />
+            <span className={`absolute inset-0 -z-10 bg-linear-to-t from-ink/90 to-transparent to-75% ${mode === id ? 'shadow-[inset_0_-4px_var(--color-sun)]' : ''}`} />
             <input type="radio" name="mode" className="sr-only" disabled={!editable} checked={mode === id} onChange={() => {
               audio.click()
               online.setup(id, open)
             }} />
-            {MODES[id].name}
+            <span className={`text-xs leading-tight sm:text-base roomy:text-2xl ${mode === id ? 'text-sun' : ''}`}>{MODES[id].name}</span>
           </label>
         ))}
       </div>
-      <p className="on-scene mt-0.5 max-sm:text-sm">
+      <p className="on-scene mt-2 text-sm">
         {MODES[mode].description}{' '}
         {open ? 'Against other players.' : MODES[mode].teams === 2 ? 'Play against your friends.' : 'Just your lobby and bots.'}
       </p>
@@ -497,7 +539,7 @@ function Teams() {
         const free = teamSize - team.length
         return (
           <div key={name} role="group" aria-label={name} className="flex flex-wrap items-center gap-1.5">
-            <b className="on-scene w-20" style={{ color }}>{name}</b>
+            <b className="on-scene w-28 text-sm" style={{ color }}>{name}</b>
             {team.map((member) => {
               const mine = member.id === you
               return (
@@ -521,7 +563,7 @@ function Teams() {
   )
 }
 
-const bigButton = 'condensed min-h-14 min-w-44 flex-1 text-3xl uppercase tracking-wide roomy:min-h-20 roomy:min-w-64 roomy:text-5xl'
+const bigButton = 'min-h-14 min-w-44 flex-1 text-3xl tracking-wide roomy:min-h-24 roomy:min-w-72 roomy:text-6xl'
 
 function PlayButton() {
   const lobby = useGame((state) => state.lobby)
@@ -564,7 +606,7 @@ function Searching() {
   }, [])
   return (
     <div className="flex flex-1 items-center gap-4 bg-ink/85 py-2 pl-5 pr-2">
-      <p role="timer" className="condensed text-3xl font-bold tabular-nums text-sun roomy:text-5xl">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</p>
+      <p role="timer" className="text-3xl font-bold tabular-nums text-sun roomy:text-5xl">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</p>
       <p role="status" className="mr-auto leading-tight">
         Finding a match
         {queue && <span className="block text-sm tabular-nums text-slate-200">{queue.players} of {queue.needed} players, bots join in {queue.startsIn} s</span>}

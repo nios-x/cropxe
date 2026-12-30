@@ -16,6 +16,9 @@ const KEYS: Record<string, number> = {
 }
 
 const RADIANS_PER_PIXEL = 0.002
+/** How long a quick slash may take to begin, and how long you see it before the gun comes back, in ms. */
+const QUICK_WAIT = 1200
+const QUICK_TIME = 480
 
 /** Keyboard and mouse. `take()` gives what is pressed for one tick, `takeTurn()` how far to turn. */
 class Controls {
@@ -31,6 +34,8 @@ class Controls {
   private turn = { yaw: 0, pitch: 0 }
   /** The gun you had in your hands before the knife. */
   private before = 0
+  /** A slash with one key: until when to wait for it, or to show it, and whether a gun comes back after it. */
+  private quick: { slashed: boolean; until: number; gun: boolean } | null = null
   /** Slows the mouse down while zoomed in. */
   sensitivity = settings.get().sensitivity
   /** Called on a click while dead, to watch somebody else. */
@@ -38,10 +43,12 @@ class Controls {
 
   take() {
     const { playing, dead } = game.get()
+    const quick = this.quickButtons(playing && !dead)
     let buttons = 0
     for (const key of this.keys) buttons |= KEYS[key] ?? 0
     buttons |= this.mouse | this.stick | this.pad | this.tapped
     this.tapped = 0
+    if (quick !== null) buttons = (buttons & ~(BUTTON.fire | BUTTON.aim)) | quick
     return playing && !dead ? buttons : 0
   }
 
@@ -126,6 +133,35 @@ class Controls {
     }
   }
 
+  /** Takes out the knife, slashes, and goes back to the gun. */
+  quickSlash() {
+    const { weapon, drop } = game.get()
+    if (this.quick || drop) return
+    this.quick = { slashed: false, until: performance.now() + QUICK_WAIT, gun: weapon !== MELEE }
+    if (weapon !== MELEE) this.knife()
+  }
+
+  get slashing() {
+    return this.quick !== null
+  }
+
+  /** The knife has been swung. */
+  slashed() {
+    if (this.quick?.gun) this.quick = { slashed: true, until: performance.now() + QUICK_TIME, gun: true }
+    else this.quick = null
+  }
+
+  /** What a quick slash does with the trigger in this tick, or null if there is none. */
+  private quickButtons(able: boolean) {
+    if (!this.quick) return null
+    const { slashed, until, gun } = this.quick
+    const switched = game.get().weapon !== MELEE
+    if (able && !switched && performance.now() < until) return slashed ? 0 : BUTTON.fire
+    this.quick = null
+    if (gun && !switched) this.knife()
+    return null
+  }
+
   private letGo() {
     this.keys.clear()
     this.mouse = this.tapped = this.stick = this.pad = 0
@@ -180,6 +216,7 @@ class Controls {
       if (e.code === 'KeyM') audio.setVolume(audio.volume > 0 ? 0 : 0.7)
       if (e.code === 'KeyF') this.tapped |= BUTTON.use
       if (e.code === 'KeyY') this.inspecting = true
+      if (e.code === 'KeyE') this.quickSlash()
       if (e.code === 'KeyV' || e.code === 'Digit7') this.knife()
       const index = Number(/^Digit(\d)$/.exec(e.code)?.[1]) - 1
       if (index in WEAPONS && hasGun(game.get().guns, index)) game.set({ weapon: index })

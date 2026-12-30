@@ -63,6 +63,11 @@ No keys are needed. Accounts are lost at every deploy, unless you add a disk (a 
 - `src/matchmaker.ts` fills matches, `src/arena.ts` picks where they are played, `src/nav.ts` knows
   where you can walk, and `src/bot.ts` plays for missing people. Its constants at the top set how
   good bots are.
+- Ranks (`frontend/src/shared/ranks.ts`) and the leaderboard only count ranked matches. In a custom
+  game friends can play against each other, and nothing is counted.
+- Accounts, ranks and the leaderboard are in one SQLite file. On a host without a permanent disk it is
+  gone after every deploy or restart; set `DATA_FILE` to a path on a disk that stays.
+- Ziplines are in `frontend/src/shared/ziplines.ts`.
 - Modes, zones and rounds are in `frontend/src/shared/modes.ts`, guns and their magazines
   in `weapons.ts` next to it.
 - The agents are sculpted by code: change `frontend/tools/agents.mjs` and run

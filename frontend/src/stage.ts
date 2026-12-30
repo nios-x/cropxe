@@ -19,9 +19,13 @@ export const stage = {
   spots: [] as { offset: number; x: number; y: number; width: number }[],
 }
 
+const eased = { ...stage.covered }
+
 /** Frames everybody in the lobby between the panels, with room for friends who are not there yet. */
 export function placeCamera(camera: THREE.Camera, time: number) {
-  const { top, right, bottom, left } = stage.covered
+  // Glides over when a panel opens or closes
+  for (const edge of ['top', 'right', 'bottom', 'left'] as const) eased[edge] += (stage.covered[edge] - eased[edge]) * 0.14
+  const { top, right, bottom, left } = eased
   const width = window.innerWidth
   const height = window.innerHeight
   const room = Math.max(120, width - left - right)

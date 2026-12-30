@@ -17,7 +17,7 @@ export function SettingsPanel() {
   return (
     <div className="flex flex-col gap-4">
       <Slider
-        label="Volume" value={volume} min={0} max={1} text={`${Math.round(volume * 100)}%`}
+        label="Volume" value={volume} min={0} max={1} text={String(Math.round(volume * 100))}
         onChange={(value) => {
           audio.setVolume(value)
           setVolume(value)
@@ -32,7 +32,7 @@ export function SettingsPanel() {
         <legend>Graphics</legend>
         <div className="mt-1.5 grid grid-cols-3 gap-1.5">
           {(Object.keys(LEVELS) as Graphics[]).map((level) => (
-            <label key={level} className="cut cursor-pointer bg-white/10 py-2.5 text-center font-semibold capitalize hover:bg-white/20 has-checked:bg-white has-checked:text-ink has-disabled:cursor-default has-focus-visible:outline-2 has-focus-visible:-outline-offset-4">
+            <label key={level} className="cut cursor-pointer bg-white/10 py-2.5 text-center font-semibold hover:bg-white/20 has-checked:bg-white has-checked:text-ink has-disabled:cursor-default has-focus-visible:outline-2 has-focus-visible:-outline-offset-4">
               <input
                 type="radio" name="graphics" className="sr-only" checked={graphics === level}
                 onChange={() => {
@@ -52,7 +52,7 @@ export function SettingsPanel() {
 
 type SliderProps = { label: string; value: number; min: number; max: number; text: string; onChange: (value: number) => void }
 const Slider = ({ label, value, min, max, text, onChange }: SliderProps) => (
-  <label className="grid grid-cols-[7rem_1fr_3rem] items-center gap-3">
+  <label className="grid grid-cols-[8rem_1fr_2.5rem] items-center gap-3">
     {label}
     <input type="range" min={min} max={max} step={0.05} value={value} className="h-6 min-w-0" onChange={(e) => onChange(e.target.valueAsNumber)} />
     <span className="text-right tabular-nums">{text}</span>

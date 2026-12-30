@@ -22,7 +22,7 @@ export function Results() {
   return (
     <div className="absolute inset-0 grid place-items-center bg-ink/40 p-2">
       <div className="flex max-h-[calc(100dvh-1rem)] w-[34rem] max-w-full flex-col gap-5 bg-ink/95 p-7 max-sm:p-4">
-        <h1 className="condensed text-5xl font-bold uppercase">{won ? 'You win' : solo ? `You placed #${place}` : 'You lose'}</h1>
+        <h1 className="text-4xl font-bold max-sm:text-2xl">{won ? 'You win' : solo ? `You placed #${place}` : 'You lose'}</h1>
         {rated && <RankProgress rating={rated.after} before={rated.before} />}
         {me && (
           <p className="-mt-2 flex items-center gap-3">

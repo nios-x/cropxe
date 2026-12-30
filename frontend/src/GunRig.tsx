@@ -57,6 +57,8 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     swing: Infinity,
     side: 1,
     stab: false,
+    /** The slash with one key, which has more of a flourish. */
+    showy: false,
     /** Seconds since the weapon was drawn, and since you began to look at it from all sides. */
     out: Infinity,
     inspect: Infinity,
@@ -169,8 +171,8 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     const { left, right } = arms
     left.visible = !knife || !ready
     s.swing += delta
-    const swung = Math.min(1, s.swing / (s.stab ? 0.5 : 0.34))
-    if (knife && swung < 1) swingKnife(hand.current, swung, s.stab, s.side)
+    const swung = Math.min(1, s.swing / (s.showy ? 0.62 : s.stab ? 0.5 : 0.34))
+    if (knife && swung < 1) (s.showy ? sweepKnife : swingKnife)(hand.current, swung, s.stab, s.side)
     s.out += delta
     s.inspect += delta
     if (controls.inspecting) s.inspect = 0
@@ -188,13 +190,16 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     }
     if (knife) {
       // Twirls around the finger when you take it out, and twice when you show it off
-      const twirl = 1 - Math.min(1, s.out / 0.5)
+      const twirl = 1 - Math.min(1, s.out / (controls.slashing ? 0.25 : 0.5))
       const show = THREE.MathUtils.smootherstep(looked, 0.08, 0.36) + THREE.MathUtils.smootherstep(looked, 0.72, 0.95)
-      spinKnife(gun.object, (looked < 1 ? show : 1 - twirl ** 2.2) * Math.PI * 2)
+      spinKnife(gun.object, (looked < 1 ? show : 1 - twirl ** 2.2 + (s.showy ? THREE.MathUtils.smootherstep(swung, 0.4, 0.92) * 2 : 0)) * Math.PI * 2)
     }
     streak.mesh.visible = !ready || (knife && !s.stab && swung < 1)
-    streak.mesh.rotation.set(-1.05, s.side * 0.35, 0)
-    streak.uniforms.uTime.value = swung
+    // Flat in front of you, or steep across the whole view
+    if (s.showy) streak.mesh.rotation.set(-1.18, 0, 0.62, 'ZYX')
+    else streak.mesh.rotation.set(-1.05, s.side * 0.35, 0, 'XYZ')
+    streak.mesh.scale.setScalar(s.showy ? 1.25 : 1)
+    streak.uniforms.uTime.value = s.showy ? Math.min(1, swung * 1.7) : swung
     streak.uniforms.uSide.value = s.side
     const [gripX, gripY, gripZ] = GRIPS[weapon.url] ?? [0, 0, 0]
     left.position.set(gripX - 0.08 * fetch, gripY - 0.34 * fetch, gripZ + 0.12 * fetch)
@@ -212,7 +217,10 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     if (shots.length > 0 && knife) {
       s.swing = 0
       s.stab = shots[0].ads > 0
-      s.side *= -1
+      s.showy = controls.slashing && !s.stab
+      s.side = s.showy ? 1 : -s.side
+      if (s.showy) shared.uKick.value = Math.max(shared.uKick.value, 0.3)
+      controls.slashed()
     } else if (shots.length > 0) {
       const { recoil } = weapon
       if (lens < 0.3) fx.flash(s.muzzle, 0.14 + recoil * 0.14, gun.color)
@@ -272,6 +280,19 @@ function inspect({ position, rotation }: THREE.Object3D, t: number, knife: boole
   rotation.y += up * (knife ? 0.75 : 0.85) - over * (knife ? 1.3 : 1.2)
   rotation.z += over * (knife ? 0.35 : -0.5)
   rotation.x += up * 0.15
+}
+
+/** One big cut from the upper right to the lower left; the knife spins around the finger on its way back. */
+function sweepKnife({ position, rotation }: THREE.Object3D, t: number) {
+  const { smootherstep } = THREE.MathUtils
+  const cut = smootherstep(t, 0.04, 0.4)
+  const on = smootherstep(t, 0, 0.1) * (1 - smootherstep(t, 0.48, 1))
+  position.x += (0.05 - 0.33 * cut) * on
+  position.y += (0.18 - 0.17 * cut) * on
+  position.z -= (0.06 + 0.16 * Math.sin(Math.PI * cut)) * on
+  rotation.x -= (0.1 + 0.35 * cut) * on
+  rotation.y += (0.15 + 0.55 * cut) * on
+  rotation.z += (1.25 * cut - 0.5) * on
 }
 
 /** `t` runs from 0 to 1. A slash goes across the view, a stab pulls back and then shoots forward. */

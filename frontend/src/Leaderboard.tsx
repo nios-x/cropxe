@@ -22,9 +22,9 @@ export function Leaderboard() {
 
   const you = board?.you
   return (
-    <section aria-label="Leaderboard" className="pointer-events-auto absolute inset-y-2 right-3 z-10 flex w-[32rem] max-w-[calc(100%-1.5rem)] flex-col bg-ink/95 p-5 max-sm:p-3 roomy:right-6 roomy:bottom-auto roomy:max-h-[calc(100%-1rem)]">
-      <h2 className="mb-3 text-xl font-bold">Leaderboard</h2>
-      {!board ? <p role="status">{connected ? 'Loading…' : 'The leaderboard needs a connection to the game server.'}</p> : board.leaders.length === 0 ? (
+    <section aria-label="Leaderboard" className="pointer-events-auto absolute inset-y-2 right-3 z-10 flex w-[36rem] max-w-[calc(100%-1.5rem)] flex-col bg-ink/95 p-5 max-sm:p-3 roomy:right-6 roomy:bottom-auto roomy:max-h-[calc(100%-1rem)]">
+      <h2 className="mb-3 text-2xl">Leaderboard</h2>
+      {!board ? <p role="status">{connected ? 'Loading' : 'The leaderboard needs a connection to the game server.'}</p> : board.leaders.length === 0 ? (
         <p>Nobody has finished a match yet. Win a ranked one to take first place.</p>
       ) : (
         <>
