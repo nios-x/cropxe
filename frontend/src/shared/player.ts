@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { PlayerBody } from './playerPhysics.ts'
 import { TICK } from './constants.ts'
+import { KNIFE_PACE, MELEE } from './weapons.ts'
 
 export const BUTTON = {
   forward: 1,
@@ -26,7 +27,7 @@ export type Input = { seq: number; buttons: number; weapon: number; yaw: number;
 const direction = new THREE.Vector3()
 
 /** Moves a player by one tick. */
-export function stepMovement(body: PlayerBody, { buttons, yaw }: Input) {
+export function stepMovement(body: PlayerBody, { buttons, yaw, weapon }: Input) {
   const has = (bit: number) => Number((buttons & bit) !== 0)
   const x = has(BUTTON.right) - has(BUTTON.left)
   const z = has(BUTTON.forward) - has(BUTTON.back)
@@ -34,7 +35,7 @@ export function stepMovement(body: PlayerBody, { buttons, yaw }: Input) {
   const cos = Math.cos(yaw)
   direction.set(x * cos - z * sin, 0, -x * sin - z * cos)
   if (x && z) direction.multiplyScalar(Math.SQRT1_2)
-  body.update(TICK, direction, has(BUTTON.jump) === 1, has(BUTTON.crouch) === 1)
+  body.update(TICK, direction, has(BUTTON.jump) === 1, has(BUTTON.crouch) === 1, weapon === MELEE ? KNIFE_PACE : 1)
 }
 
 export const aimDirection = (yaw: number, pitch: number) =>

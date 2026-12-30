@@ -4,6 +4,7 @@ import { TICK } from '../../frontend/src/shared/constants.ts'
 import { BUTTON } from '../../frontend/src/shared/player.ts'
 import { THREE } from '../../frontend/src/shared/three.ts'
 import { traceShot } from '../../frontend/src/shared/trace.ts'
+import { MELEE } from '../../frontend/src/shared/weapons.ts'
 import { zoneAt } from '../../frontend/src/shared/zone.ts'
 import type { Player } from '../src/player.ts'
 import { FakePeer, Match, nav } from './helpers.ts'
@@ -120,4 +121,34 @@ test('leaving hands the win to the other team', () => {
   match.room.leave(peers[1])
   assert.equal(peers[0].all('matchEnd')[0].winner, 0)
   assert.ok(match.room.closed)
+})
+
+test('a knife slashes, stabs harder, and hurts twice as much from behind', () => {
+  const swing = (button: number, distance: number, turned: boolean) => {
+    const { match, peers, a, b } = duel(distance)
+    const away = Math.atan2(-(b.eye.x - a.eye.x), -(b.eye.z - a.eye.z)) // the way a looks
+    b.input = { ...b.input, yaw: turned ? away : away + Math.PI }
+    press(match, a, 0, MELEE, 0.5, b)
+    press(match, a, button, MELEE, TICK * 2, b)
+    return { left: b.health, alive: b.alive, hits: peers[0].all('hit').map(({ damage }) => damage), shots: peers[1].all('shot').length }
+  }
+  assert.deepEqual(swing(BUTTON.fire, 2, false), { left: 50, alive: true, hits: [50], shots: 1 })
+  assert.deepEqual(swing(BUTTON.aim, 2, false), { left: 25, alive: true, hits: [75], shots: 1 })
+  assert.deepEqual(swing(BUTTON.fire, 2, true), { left: 0, alive: false, hits: [100], shots: 1 })
+  assert.deepEqual(swing(BUTTON.aim, 6, false), { left: 100, alive: true, hits: [], shots: 1 })
+})
+
+test('you run faster with a knife', () => {
+  const run = (weapon: number) => {
+    const { match, a } = duel(20)
+    const speeds: number[] = []
+    for (let i = 0; i < 30; i++) {
+      const before = a.eye.clone()
+      press(match, a, BUTTON.forward, weapon, TICK)
+      speeds.push(Math.hypot(a.eye.x - before.x, a.eye.z - before.z) / TICK)
+    }
+    return Math.max(...speeds)
+  }
+  assert.ok(run(MELEE) > 6.8)
+  assert.ok(run(0) < 6.3)
 })

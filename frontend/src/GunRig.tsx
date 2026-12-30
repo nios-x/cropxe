@@ -9,16 +9,17 @@ import { STAGE_FOV } from './stage'
 import { controls } from './controls'
 import type { GlooWalls } from './glooWalls'
 import type { GunModel } from './gunModel'
+import { HAND_SIZE } from './guns'
+import { createStreak } from './knifeModel'
 import type { LocalPlayer } from './localPlayer'
 import { shared } from './shaders'
-import { UNARMED, WEAPONS } from './shared/weapons'
+import { HELD, MELEE } from './shared/weapons'
 import { drawArc, drawShot } from './shots'
 import { game, isInGame } from './store'
 import { crosshair } from './view'
 import type { WeaponFx } from './weaponFx'
 
 const BASE_FOV = 75
-const HAND_SIZE = 1.15
 /** Where the left hand holds each kind of gun, relative to how it was modelled. */
 const GRIPS: Record<string, [number, number, number]> = {
   '/astro_guns.glb': [0.025, 0.015, -0.1],
@@ -41,6 +42,7 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     right.scale.setScalar(HAND_SIZE)
     return { left, right }
   }, [])
+  const streak = useMemo(createStreak, [])
   const state = useRef({
     drawn: -1, // which gun is in hand
     dip: 0,
@@ -49,6 +51,10 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     last: new THREE.Vector3(),
     muzzle: new THREE.Vector3(),
     aim: new THREE.Vector3(),
+    /** Seconds since the knife was last swung, which way, and whether it was a stab. */
+    swing: Infinity,
+    side: 1,
+    stab: false,
   })
 
   // Runs after the player has moved the camera, because <GunRig> comes after <Player>.
@@ -61,9 +67,10 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     const { screen, dead, ready, weapon: index, players, you } = game.get()
     const eye = camera.position
     const present = isInGame(screen) && !dead && eye.distanceTo(local.seen) < 0.3
-    const active = present && index !== UNARMED
-    const weapon = WEAPONS[index] ?? WEAPONS[0]
-    const gun = guns[index] ?? guns[0]
+    const active = present
+    const weapon = HELD[index]
+    const knife = index === MELEE
+    const gun = guns[index]
 
     shared.uTime.value += delta
     shared.uPlayer.value.copy(eye)
@@ -76,7 +83,7 @@ export function GunRig({ fx, walls, local, guns }: Props) {
         other.object.visible = !ready || i === index
         other.uniforms.uReveal.value = 0
       })
-      if (active && ready) audio.draw()
+      if (active && ready) audio.draw(knife)
       s.drawn = ready ? index : -1
     }
     const ads = active ? local.control.ads : 0
@@ -123,6 +130,14 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     hand.current.rotation.z += s.dip * 0.5
     const fetch = reloading > 0 ? Math.sin(Math.PI * THREE.MathUtils.clamp((loaded - 0.1) / 0.5, 0, 1)) : 0
     const { left, right } = arms
+    left.visible = !knife || !ready
+    s.swing += delta
+    const swung = Math.min(1, s.swing / (s.stab ? 0.5 : 0.34))
+    if (knife && swung < 1) swingKnife(hand.current, swung, s.stab, s.side)
+    streak.mesh.visible = !ready || (knife && !s.stab && swung < 1)
+    streak.mesh.rotation.set(-1.05, s.side * 0.35, 0)
+    streak.uniforms.uTime.value = swung
+    streak.uniforms.uSide.value = s.side
     const [gripX, gripY, gripZ] = GRIPS[weapon.url] ?? [0, 0, 0]
     left.position.set(gripX - 0.08 * fetch, gripY - 0.34 * fetch, gripZ + 0.12 * fetch)
     left.rotation.x = -0.5 * fetch
@@ -133,10 +148,14 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     s.muzzle.copy(gun.muzzle).applyMatrix4(hand.current.matrixWorld)
 
     const shots = local.shots.splice(0)
-    const arc = shots.findLast(({ input }) => WEAPONS[input.weapon].fire.kind === 'arc')
+    const arc = shots.findLast(({ input }) => HELD[input.weapon].fire.kind === 'arc')
     if (arc) drawArc(fx, arc, s.muzzle, null, delta)
-    for (const shot of shots) if (WEAPONS[shot.input.weapon].fire.kind !== 'arc') drawShot(fx, shot, s.muzzle, null)
-    if (shots.length > 0) {
+    for (const shot of shots) if (HELD[shot.input.weapon].fire.kind !== 'arc') drawShot(fx, shot, s.muzzle, null)
+    if (shots.length > 0 && knife) {
+      s.swing = 0
+      s.stab = shots[0].ads > 0
+      s.side *= -1
+    } else if (shots.length > 0) {
       const { recoil } = weapon
       if (lens < 0.3) fx.flash(s.muzzle, 0.14 + recoil * 0.14, gun.color)
       uHeat.value = arc ? 0.5 : 1
@@ -151,7 +170,7 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     crosshair.kick = s.recoil
     crosshair.hidden = lens > 0.3 || !present
     crosshair.lens = settings.get().graphics === 'low' ? lens : 0
-    crosshair.onEnemy = active && fx.onTarget(game.get().you, eye, s.aim, fire.kind === 'arc' ? fire.range : 200)
+    crosshair.onEnemy = active && fx.onTarget(game.get().you, eye, s.aim, 'range' in fire ? fire.range : 200)
     light.current.position.copy(s.muzzle).addScaledVector(s.aim, 0.6)
     light.current.color.copy(gun.color)
     light.current.intensity = active ? uHeat.value * 3 : 0
@@ -167,13 +186,33 @@ export function GunRig({ fx, walls, local, guns }: Props) {
           <primitive object={arms.left} />
           <primitive object={arms.right} />
           {guns.map((gun, i) => (
-            <primitive key={WEAPONS[i].name} object={gun.object} />
+            <primitive key={HELD[i].name} object={gun.object} />
           ))}
         </group>
+        <primitive object={streak.mesh} position={[0, -0.12, -0.42]} />
       </group>
       <pointLight ref={light} intensity={0} distance={14} />
       <primitive object={walls.group} />
       <primitive object={fx.group} />
     </>
   )
+}
+
+/** `t` runs from 0 to 1. A slash goes across the view, a stab pulls back and then shoots forward. */
+function swingKnife({ position, rotation }: THREE.Object3D, t: number, stab: boolean, side: number) {
+  const out = Math.sin(Math.PI * t)
+  if (stab) {
+    const push = t < 0.25 ? -1.2 * t : Math.sin((Math.PI * (t - 0.25)) / 0.75)
+    position.x -= push * 0.16
+    position.y += push * 0.05
+    position.z -= push * 0.34
+    rotation.x -= push * 0.55
+    return
+  }
+  const across = side * (1 - 2 * (1 - (1 - t) ** 3))
+  position.x += (across * 0.26 - 0.2) * out
+  position.y += 0.09 * out
+  position.z -= 0.14 * out
+  rotation.y -= across * 0.9 * out
+  rotation.z += side * 1.1 * out
 }

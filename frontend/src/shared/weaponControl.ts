@@ -1,10 +1,14 @@
 import { TICK } from './constants.ts'
 import { BUTTON } from './player.ts'
-import { UNARMED, WEAPONS } from './weapons.ts'
+import { KNIFE, MELEE, WEAPONS } from './weapons.ts'
 
 const DRAW_TIME = 0.5
+const KNIFE_DRAW_TIME = 0.32
 const DRAWN_ENOUGH = 0.8
 const BURST_INTERVAL = 0.055
+
+/** With a knife, the button that aims a gun stabs. */
+export const isStab = (buttons: number) => (buttons & BUTTON.fire) === 0
 
 /** Decides when a held gun fires. Runs identically on the server and in the client. */
 export class WeaponControl {
@@ -33,10 +37,7 @@ export class WeaponControl {
       this.reloading = 0
       this.wantsReload = false
     }
-    if (weapon === UNARMED) {
-      this.ads = 0
-      return false
-    }
+    if (weapon === MELEE) return this.swing(buttons)
     const { automatic, cooldown, fire, magazine, reload } = WEAPONS[weapon]
     this.drawn = Math.min(1, this.drawn + TICK / DRAW_TIME)
     const ready = this.drawn >= DRAWN_ENOUGH
@@ -74,6 +75,16 @@ export class WeaponControl {
     this.burst = (fire.kind === 'bolt' ? fire.burst : 1) - 1
     this.cooldown += this.burst > 0 ? BURST_INTERVAL : cooldown
     this.ammo[weapon]--
+    return true
+  }
+
+  private swing(buttons: number) {
+    this.ads = 0
+    this.drawn = Math.min(1, this.drawn + TICK / KNIFE_DRAW_TIME)
+    this.cooldown = Math.max(0, this.cooldown - TICK)
+    this.wasFiring = (buttons & BUTTON.fire) !== 0
+    if (!(buttons & (BUTTON.fire | BUTTON.aim)) || this.cooldown > 0 || this.drawn < DRAWN_ENOUGH) return false
+    if (KNIFE.fire.kind === 'melee') this.cooldown = isStab(buttons) ? KNIFE.fire.stab.cooldown : KNIFE.cooldown
     return true
   }
 }

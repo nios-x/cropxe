@@ -34,6 +34,16 @@ input { caret-color: var(--color-sun); }
 .hit { animation: hit 0.12s ease-out; }
 .hit-kill { scale: 1.25; }
 
+@keyframes damage {
+  from { scale: 1.45; }
+}
+.damage {
+  animation: damage 0.14s ease-out;
+  transform-origin: left bottom;
+  -webkit-text-stroke: 5px rgb(5 12 25 / 0.85);
+  paint-order: stroke fill;
+}
+
 @keyframes fill {
   from { scale: 0 1; }
 }
@@ -46,5 +56,5 @@ input { caret-color: var(--color-sun); }
 .pause { animation: pause 0.15s ease-out 0.12s both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hit, .pause { animation: none; }
+  .hit, .pause, .damage { animation: none; }
 }

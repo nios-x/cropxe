@@ -8,7 +8,8 @@ import { encodeSnapshot, type PlayerInfo, type Standing, type ServerMessage } fr
 import { SKIN_IDS, type SkinId } from '../../frontend/src/shared/skins.ts'
 import { ORB_RADIUS, SHOT_RANGE, launchOrb, stepOrb, traceShot, type Hit, type Orb } from '../../frontend/src/shared/trace.ts'
 import { buildWallSolid, findWallPlace } from '../../frontend/src/shared/wallShape.ts'
-import { UNARMED, WEAPONS } from '../../frontend/src/shared/weapons.ts'
+import { isStab } from '../../frontend/src/shared/weaponControl.ts'
+import { BACKSTAB, HELD, MELEE, WEAPONS } from '../../frontend/src/shared/weapons.ts'
 import { zoneAt, type Zone } from '../../frontend/src/shared/zone.ts'
 import { pickArena } from './arena.ts'
 import { Bot } from './bot.ts'
@@ -26,6 +27,8 @@ const HEAL_DELAY = 8000
 const HEAL_RATE = 6
 const PICKUP_REACH = 1.6
 const DOWN = new THREE.Vector3(0, -1, 0)
+/** Directions a knife reaches in, relative to where you look: to the side and up, in radians. */
+const SWEEP = [[0, 0], [0.16, 0], [-0.16, 0], [0.32, 0], [-0.32, 0], [0, 0.2], [0, -0.25]]
 const BOT_NAMES = [
   'Nova', 'Rook', 'Pixel', 'Ember', 'Vortex', 'Kestrel', 'Onyx', 'Turbo', 'Mango', 'Cipher',
   'Blitz', 'Sable', 'Comet', 'Drift', 'Fable', 'Gizmo', 'Halo', 'Jinx', 'Lynx', 'Zephyr',
@@ -224,7 +227,7 @@ export class Room {
 
   private apply(player: Player, received: Input) {
     const buttons = allowedButtons(received.buttons, this.phase === 'countdown', player.body.dropping)
-    const weapon = hasGun(player.guns, received.weapon) ? received.weapon : UNARMED
+    const weapon = hasGun(player.guns, received.weapon) ? received.weapon : MELEE
     const input = { ...received, buttons, weapon }
     player.input = input
     stepMovement(player.body, input)
@@ -271,9 +274,9 @@ export class Room {
     if (wall) this.damageWall(wall, damage)
   }
 
-  private fire(player: Player, { seq, yaw, pitch, weapon }: Input) {
-    const { fire, damage } = WEAPONS[weapon]
-    const { ads } = player.control
+  private fire(player: Player, { seq, buttons, yaw, pitch, weapon }: Input) {
+    const { fire, damage } = HELD[weapon]
+    const ads = fire.kind === 'melee' ? Number(isStab(buttons)) : player.control.ads
     const { lag } = player
     const eye = player.eye.clone()
     const aim = aimDirection(yaw, pitch)
@@ -286,6 +289,7 @@ export class Room {
       this.broadcast({ t: 'shot', id: player.id, seq, weapon, x: eye.x, y: eye.y, z: eye.z, yaw, pitch, ads }, player)
     }
 
+    if (fire.kind === 'melee') return this.slash(player, aim, yaw, pitch, fire.range, ads ? fire.stab.damage : damage)
     if (fire.kind === 'bolt') {
       const random = shotRandom(player.id, seq)
       for (let i = 0; i < fire.pellets; i++) {
@@ -301,6 +305,23 @@ export class Room {
       if (hit) this.hurt(player, hit.target, damage * (hit.head ? HEADSHOT : 1), hit.head, weapon)
       else this.strikeWall(wall, damage)
     }
+  }
+
+  /** A blade is wider than a bullet: it hits whoever is closest within a small arc. */
+  private slash(player: Player, aim: THREE.Vector3, yaw: number, pitch: number, range: number, damage: number) {
+    const { eye, lag } = player
+    let nearest: { target: Player; distance: number } | null = null
+    for (const [side, up] of SWEEP) {
+      const direction = aimDirection(yaw + side, pitch + up)
+      const wall = traceShot(this.world, eye, direction, range)
+      const hit = this.findTarget(player, eye, direction, wall.distance, lag)
+      if (hit && (!nearest || hit.distance < nearest.distance)) nearest = hit
+    }
+    if (!nearest) return this.strikeWall(traceShot(this.world, eye, aim, range), damage)
+    const { target } = nearest
+    // From behind: they look the same way as the blade goes
+    const behind = Math.cos(target.input.yaw - yaw) > 0.5
+    this.hurt(player, target, damage * (behind ? BACKSTAB : 1), false, MELEE)
   }
 
   /**

@@ -193,14 +193,14 @@ export class PlayerBody {
     return target.copy(this.capsule.end).setY(this.capsule.end.y + RADIUS - HEAD_ROOM)
   }
 
-  /** `direction` is a horizontal vector of length 0 or 1. */
-  update(delta: number, direction: THREE.Vector3, jump: boolean, crouch = false) {
+  /** `direction` is a horizontal vector of length 0 or 1, `pace` how fast to walk. */
+  update(delta: number, direction: THREE.Vector3, jump: boolean, crouch = false, pace = 1) {
     const time = Math.min(delta, 0.1)
     const steps = Math.ceil(time / MAX_STEP)
-    for (let i = 0; i < steps; i++) this.step(time / steps, direction, jump, crouch)
+    for (let i = 0; i < steps; i++) this.step(time / steps, direction, jump, crouch, pace)
   }
 
-  private step(dt: number, direction: THREE.Vector3, jump: boolean, crouch: boolean) {
+  private step(dt: number, direction: THREE.Vector3, jump: boolean, crouch: boolean, pace: number) {
     this.changeHeight(dt, crouch)
     if (jump && this.airTime < COYOTE_TIME) {
       this.fallSpeed = -JUMP_SPEED
@@ -215,7 +215,7 @@ export class PlayerBody {
     }
 
     this.previous.copy(this.capsule.start)
-    const move = direction.clone().multiplyScalar((this.drop > 0 ? DROP[this.drop - 1].glide : crouch ? CROUCH_SPEED : WALK_SPEED) * dt)
+    const move = direction.clone().multiplyScalar((this.drop > 0 ? DROP[this.drop - 1].glide : crouch ? CROUCH_SPEED : WALK_SPEED * pace) * dt)
     move.y = -this.fallSpeed * dt
     this.capsule.translate(move)
 

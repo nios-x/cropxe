@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { agents, createAgentMaterial, type Agent } from './agents'
 import type { GunModel } from './gunModel'
 import { settings } from './settings'
-import { UNARMED } from './shared/weapons'
+import { MELEE } from './shared/weapons'
 import type { PlayerState } from './shared/protocol'
 import { SKINS, type SkinId } from './shared/skins'
 
@@ -77,6 +77,10 @@ export class Character {
   private dip = 0
   private dive = 0
   private fresh = true
+  /** Seconds since the last swing of a knife. */
+  private swinging = Infinity
+  private stab = false
+  private side = 1
 
   /** `friend` is null where there are no teams, such as in the lobby. */
   constructor(name: string, skin: SkinId, friend: boolean | null, guns: GunModel[]) {
@@ -118,6 +122,13 @@ export class Character {
     this.fresh = true
   }
 
+  /** Swings the knife. */
+  swing(stab: boolean) {
+    this.swinging = 0
+    this.stab = stab
+    this.side *= -1
+  }
+
   private hold(weapon: number) {
     const next = this.guns[weapon] ? (this.copies[weapon] ??= this.copyGun(weapon)) : null
     if (next === this.held) return
@@ -150,7 +161,7 @@ export class Character {
     this.time += delta
     last.copy(eye)
     this.speed = velocity.length()
-    this.dip += (Number(reloading || weapon === UNARMED) - this.dip) * ease
+    this.dip += (Number(reloading) - this.dip) * ease
     this.dive += (Number(dropping && !parachute) - this.dive) * ease
 
     // In free fall the whole body tips over, around its middle
@@ -178,6 +189,14 @@ export class Character {
     head!.rotation.set((this.gaze?.pitch ?? pitch * 0.8) + this.dive * 0.7, this.gaze?.yaw ?? 0, 0, 'YXZ')
     arms.position.copy(shoulders)
     arms.rotation.set(pitch + breath * 0.008 - this.dip * 0.45, 0, this.dip * 0.25)
+    if (weapon === MELEE) {
+      this.swinging += delta
+      const t = Math.min(1, this.swinging / (this.stab ? 0.5 : 0.36))
+      const out = Math.sin(Math.PI * t)
+      arms.rotation.x -= 0.18 * (1 - out)
+      if (this.stab) arms.position.addScaledVector(new THREE.Vector3(0, Math.sin(pitch), -Math.cos(pitch)), out * 0.32)
+      else arms.rotation.y += this.side * out * Math.cos(Math.PI * t * 0.9) * 1.5
+    }
     this.hold(weapon)
     if (flow) {
       // Cloaks hang down, and stream out behind when running or falling

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { ARMOUR, MAX_ARMOUR, MEDKIT, WALL_PACK, hasGun } from '../../frontend/src/shared/loot.ts'
 import { TICK } from '../../frontend/src/shared/constants.ts'
 import { BUTTON } from '../../frontend/src/shared/player.ts'
-import { UNARMED, WEAPONS } from '../../frontend/src/shared/weapons.ts'
+import { MELEE, WEAPONS } from '../../frontend/src/shared/weapons.ts'
 import { scatterLoot } from '../src/loot.ts'
 import { FakePeer, Match, nav } from './helpers.ts'
 
@@ -39,7 +39,7 @@ test('you land without a gun, take what you walk over, and leave it behind when 
   me.guns = me.armour = me.walls = 0
 
   play(1, BUTTON.fire, 0)
-  assert.equal(me.input.weapon, UNARMED, 'a gun you say you have but never found')
+  assert.equal(me.input.weapon, MELEE, 'a gun you say you have but never found')
   assert.equal(me.control.ammo[0], WEAPONS[0].magazine)
 
   me.health = 40

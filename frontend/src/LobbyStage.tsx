@@ -9,6 +9,7 @@ import { online } from './online'
 import { takeFaces } from './pictures'
 import { settings } from './settings'
 import type { CollisionWorld } from './shared/collisionWorld'
+import { WEAPONS } from './shared/weapons'
 import { stage } from './stage'
 import { game, useGame } from './store'
 
@@ -66,7 +67,7 @@ export function LobbyStage({ guns, world }: { guns: GunModel[]; world: Collision
       const z = stage.z - step
       const floor = line.floorAt(x, z)
       person.body.update(
-        { ...AT_EASE, id, x, y: floor + 2, z, yaw, pitch: -0.55, weapon: Math.abs(id * 5) % guns.length },
+        { ...AT_EASE, id, x, y: floor + 2, z, yaw, pitch: -0.55, weapon: Math.abs(id * 5) % WEAPONS.length },
         floor, delta, 0,
       )
     })

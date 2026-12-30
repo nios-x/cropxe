@@ -3,9 +3,10 @@ import type { CollisionWorld } from './shared/collisionWorld'
 import { PRACTICE_SPAWN, TICK } from './shared/constants'
 import { stepMovement, type Input } from './shared/player'
 import { PlayerBody } from './shared/playerPhysics'
-import { WeaponControl } from './shared/weaponControl'
+import { WeaponControl, isStab } from './shared/weaponControl'
+import { MELEE } from './shared/weapons'
 
-/** One trigger pull (or one tick of the Arc Lance), ready to be drawn. */
+/** One trigger pull (or one tick of the Arc Lance), ready to be drawn. With a knife, `ads` is 1 for a stab. */
 export type Shot = { shooter: number; input: Input; ads: number; eye: THREE.Vector3 }
 
 const SNAP_DISTANCE = 3
@@ -58,7 +59,8 @@ export class LocalPlayer {
     stepMovement(this.body, input)
     this.body.getEye(this.eye)
     if (this.control.step(buttons, weapon)) {
-      this.shots.push({ shooter: this.id, input, ads: this.control.ads, eye: this.eye.clone() })
+      const ads = weapon === MELEE ? Number(isStab(buttons)) : this.control.ads
+      this.shots.push({ shooter: this.id, input, ads, eye: this.eye.clone() })
     }
     this.pending.push({ input, state: this.body.getState() })
     if (this.pending.length > 240) this.pending.shift()

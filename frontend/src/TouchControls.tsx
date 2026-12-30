@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { controls } from './controls'
 import { BUTTON } from './shared/player'
+import { MELEE } from './shared/weapons'
 import { game, useGame } from './store'
 import { Icon, type IconName } from './ui'
 
@@ -12,6 +13,7 @@ export function TouchControls() {
   const drop = useGame((state) => state.drop)
   const inMatch = useGame((state) => state.screen === 'match')
   const walls = useGame((state) => state.walls)
+  const knife = useGame((state) => state.weapon === MELEE)
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null)
   const look = useLook()
 
@@ -47,9 +49,11 @@ export function TouchControls() {
 
       {drop === null && (
         <>
-          <Hold name="fire" label="Fire" button={BUTTON.fire} className="bottom-16 right-20 size-20 bg-[#e8402f]/60! text-white" iconClass="size-10" />
-          <Hold name="reload" label="Reload" button={BUTTON.reload} className="bottom-4 right-24 size-11" />
-          <Switch name="aim" label="Aim" button={BUTTON.aim} className="bottom-[9.5rem] right-20 size-14" />
+          <Hold name={knife ? 'knife' : 'fire'} label={knife ? 'Slash' : 'Fire'} button={BUTTON.fire} className="bottom-16 right-20 size-20 bg-[#e8402f]/60! text-white" iconClass="size-10" />
+          {!knife && <Hold name="reload" label="Reload" button={BUTTON.reload} className="bottom-4 right-24 size-11" />}
+          {knife
+            ? <Hold name="jump" label="Stab" button={BUTTON.aim} className="bottom-[9.5rem] right-20 size-14" />
+            : <Switch name="aim" label="Aim" button={BUTTON.aim} className="bottom-[9.5rem] right-20 size-14" />}
           <Hold name="wall" label={`Gloo wall${inMatch ? `, ${walls} left` : ''}`} button={BUTTON.wall} className="bottom-[8.5rem] right-[9.5rem] size-12" badge={inMatch ? walls : undefined} />
           <Switch name="crouch" label="Crouch" button={BUTTON.crouch} className="bottom-3 right-3 size-14" />
         </>
@@ -101,6 +105,7 @@ function Hold({ name, label, button, className, iconClass = 'size-6', badge }: P
 
 function Switch({ name, label, button, className }: PadProps) {
   const [on, setOn] = useState(false)
+  useEffect(() => () => controls.unpress(button), [button])
   return (
     <button
       aria-label={label} aria-pressed={on} className={`${round} aria-pressed:bg-white aria-pressed:text-ink ${className}`}

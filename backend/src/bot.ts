@@ -2,7 +2,7 @@ import { TICK } from '../../frontend/src/shared/constants.ts'
 import { hasGun } from '../../frontend/src/shared/loot.ts'
 import { BUTTON, type Input } from '../../frontend/src/shared/player.ts'
 import { traceShot } from '../../frontend/src/shared/trace.ts'
-import { UNARMED, WEAPONS } from '../../frontend/src/shared/weapons.ts'
+import { HELD, MELEE, WEAPONS } from '../../frontend/src/shared/weapons.ts'
 import { zoneAt } from '../../frontend/src/shared/zone.ts'
 import { THREE } from '../../frontend/src/shared/three.ts'
 import type { Player } from './player.ts'
@@ -20,6 +20,7 @@ const BURST = [0.25, 0.65] // seconds of shooting
 const REST = 1.3 // seconds between bursts
 const ATTACKERS = 2 // bots that go for the same player at once
 const ENOUGH_GUNS = 3
+const KNIFE_FIGHT = 5 // how close someone has to be to go for them with a knife
 
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
 const feet = ({ eye, body }: Player) => ({ x: eye.x, y: eye.y - body.eyeHeight, z: eye.z })
@@ -67,10 +68,11 @@ export class Bot {
     if ((this.seq + me.id) % THINK_EVERY === 0) this.look(room, me)
     if ((this.seq + me.id) % 40 === 0) this.checkStuck(me)
 
-    if (!hasGun(me.guns, this.weapon)) this.weapon = gunsOf(me)[0] ?? UNARMED
+    if (!hasGun(me.guns, this.weapon)) this.weapon = gunsOf(me)[0] ?? MELEE
     let buttons = 0
-    // Without a gun, finding one comes first
-    const target = this.weapon === UNARMED ? null : this.target
+    // Without a gun, finding one comes first, unless someone is close enough for the knife
+    const near = this.target && this.target.eye.distanceTo(me.eye) < KNIFE_FIGHT
+    const target = this.weapon === MELEE && !near ? null : this.target
     if (target?.alive) {
       this.seen += TICK
       buttons |= this.fight(me, target)
@@ -138,7 +140,7 @@ export class Bot {
   }
 
   private fight(me: Player, target: Player) {
-    const { fire, automatic } = WEAPONS[this.weapon]
+    const { fire, automatic } = HELD[this.weapon]
     const to = target.eye.clone().sub(me.eye)
     to.y -= target.body.eyeHeight * 0.3 // aim for the chest
     const distance = to.length()
@@ -148,10 +150,11 @@ export class Bot {
     const offBy = this.turn(yaw, pitch)
 
     let buttons = distance > 25 ? BUTTON.aim : 0
+    const reaches = fire.kind !== 'melee' || distance < fire.range
     this.burst -= TICK
     if (this.burst < -REST) this.burst = between(BURST[0], BURST[1])
     const steady = offBy < 0.06 + 0.6 / Math.max(distance, 1)
-    if (this.seen > REACTION && this.burst > 0 && steady && (automatic || this.seq % 2)) buttons |= BUTTON.fire
+    if (this.seen > REACTION && this.burst > 0 && steady && reaches && (automatic || this.seq % 2)) buttons |= BUTTON.fire
     return buttons
   }
 
@@ -183,6 +186,7 @@ export class Bot {
       }
       const distance = eye.distanceTo(target.eye)
       const side = this.strafe > 0 ? BUTTON.right : BUTTON.left
+      if (this.weapon === MELEE) return side | (distance > 1.5 ? BUTTON.forward : 0)
       return side | (distance > 22 ? BUTTON.forward : distance < 6 ? BUTTON.back : 0)
     }
 
@@ -209,7 +213,7 @@ export class Bot {
     const { nav, zone } = room
     const from = nav.nearest(me.eye.x, me.eye.z, feet(me).y)
     if (from < 0) return
-    let goal = this.weapon === UNARMED ? null : this.suspect
+    let goal = this.weapon === MELEE ? null : this.suspect
     this.suspect = null
     if (!goal && !unsafe) goal = this.findLoot(room, me)
     if (!goal || unsafe) {
@@ -227,7 +231,7 @@ export class Bot {
     if (room.loot.size === 0) return null
     const { x, z, radius } = zoneAt(room.zone, room.now)
     const from = feet(me)
-    const reach = this.weapon === UNARMED ? 150 : 35
+    const reach = this.weapon === MELEE ? 150 : 35
     const enough = gunsOf(me).length >= ENOUGH_GUNS
     let best = null
     let bestDistance = reach

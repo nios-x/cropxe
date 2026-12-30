@@ -6,7 +6,7 @@ import { MODES, isModeId, type Mode, type ModeId } from './shared/modes'
 import type { Input } from './shared/player'
 import { LEADS, isSkinId, type SkinId } from './shared/skins'
 import { decodeSnapshot, encodeInputs, type ClientMessage, type LobbyInfo, type PlayerState, type ServerMessage, type Snapshot } from './shared/protocol'
-import { UNARMED, WEAPONS } from './shared/weapons'
+import { MELEE, WEAPONS } from './shared/weapons'
 import { game } from './store'
 
 const PING_EVERY = 1000
@@ -195,7 +195,7 @@ class Online {
   private endMatch() {
     this.history = []
     if (document.pointerLockElement) document.exitPointerLock()
-    if (game.get().weapon === UNARMED) game.set({ weapon: 0 })
+    if (game.get().weapon === MELEE) game.set({ weapon: 0 })
     game.set({ guns: ALL_GUNS, armour: 0, found: [], queue: null, mode: null, drop: null, playing: false, zone: null, outside: false, players: [], dead: false, spectating: null, roundWinner: null, feed: [], hurts: [], hit: null })
   }
 
@@ -204,10 +204,10 @@ class Online {
     this.history.push({ time: snapshot.time, players: new Map(snapshot.players.map((player) => [player.id, player])) })
     while (this.history.length > 2 && this.history[1].time < this.viewTime - 200) this.history.shift()
 
-    const { team, weapon } = game.get()
+    const { team, weapon, guns } = game.get()
     // Your first gun goes straight into your hands
     const first = [...WEAPONS.keys()].findIndex((gun) => hasGun(snapshot.guns, gun))
-    if (weapon === UNARMED && first >= 0) game.set({ weapon: first })
+    if (weapon === MELEE && guns === 0 && first >= 0) game.set({ weapon: first })
     const health: Record<number, number> = {}
     for (const player of snapshot.players) if (player.health !== null) health[player.id] = player.health
     const same = Object.keys(health).length === Object.keys(team).length && Object.entries(health).every(([id, value]) => team[Number(id)] === value)
@@ -270,7 +270,7 @@ class Online {
         const { loot }: Mode = MODES[state.mode!]
         game.set({
           guns: loot ? 0 : ALL_GUNS,
-          weapon: loot ? UNARMED : state.weapon === UNARMED ? 0 : state.weapon,
+          weapon: loot ? MELEE : state.weapon === MELEE ? 0 : state.weapon,
           armour: 0,
           found: [],
           round: message.round,

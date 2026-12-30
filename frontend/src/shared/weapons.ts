@@ -1,6 +1,3 @@
-/** The number of having no gun in your hands. */
-export const UNARMED = 7
-
 type FireMode =
   /** Fast glowing projectiles. `burst` shots per trigger pull, `pellets` per shot. */
   | { kind: 'bolt'; speed: number; spread: number; pellets: number; burst: number }
@@ -10,6 +7,8 @@ type FireMode =
   | { kind: 'orb'; speed: number; bounces: number }
   /** Continuous lightning while the trigger is held. */
   | { kind: 'arc'; range: number }
+  /** Slashes with the fire button, and stabs with the other: slower, but it hurts more. */
+  | { kind: 'melee'; range: number; stab: { damage: number; cooldown: number } }
 
 export type Weapon = {
   name: string
@@ -138,3 +137,28 @@ export const WEAPONS: Weapon[] = [
     fire: { kind: 'arc', range: 45 },
   },
 ]
+
+/** Everyone always has this one, also before they have found a gun. */
+export const KNIFE: Weapon = {
+  name: 'Knife',
+  url: '',
+  yaw: 0,
+  length: 0.4,
+  offset: [0.25, -0.2, -0.62],
+  color: '#5fe0ff',
+  cooldown: 0.5,
+  automatic: true,
+  recoil: 0,
+  damage: 50,
+  magazine: 0,
+  reload: 1,
+  zoom: 1,
+  fire: { kind: 'melee', range: 2.4, stab: { damage: 75, cooldown: 1 } },
+}
+/** The number of the knife. */
+export const MELEE = WEAPONS.length
+/** Everything you can have in your hands. */
+export const HELD: Weapon[] = [...WEAPONS, KNIFE]
+/** How much faster you run with a knife, and how much more it hurts from behind. */
+export const KNIFE_PACE = 1.18
+export const BACKSTAB = 2

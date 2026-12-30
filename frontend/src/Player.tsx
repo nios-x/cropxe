@@ -154,7 +154,7 @@ export function Player({ local, walls, world }: Props) {
         audio.zoneTick()
       }
     }
-    setView(camera.quaternion)
+    setView(camera)
     audio.listen(camera.position, camera.getWorldDirection(s.forward))
   })
 

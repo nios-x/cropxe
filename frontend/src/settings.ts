@@ -8,13 +8,8 @@ const KEY = 'cropxey-settings'
 /** Played with fingers rather than with a mouse. */
 export const isTouch = matchMedia('(hover: none) and (pointer: coarse)').matches
 
-/** Phones and weak computers start without any of the costly effects. */
-function suitableGraphics(): Graphics {
-  const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8
-  const cores = navigator.hardwareConcurrency || 8
-  if (isTouch || memory <= 4 || cores <= 4) return 'low'
-  return cores <= 6 ? 'medium' : 'high'
-}
+/** Phones start without any of the costly effects, computers with all of them. */
+const suitableGraphics = (): Graphics => (isTouch ? 'low' : 'high')
 
 function load(): Settings {
   const settings: Settings = { graphics: suitableGraphics(), sensitivity: 1 }

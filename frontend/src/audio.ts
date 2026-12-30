@@ -117,6 +117,14 @@ class GameAudio {
     }
   }
 
+  /** A knife through the air. */
+  swing(stab: boolean, at?: Point) {
+    const out = this.output(at, 0.8)
+    if (!out) return
+    this.noise(out, { filter: 'bandpass', from: stab ? 500 : 900, to: stab ? 2400 : 3800, q: 1.4, time: stab ? 0.24 : 0.16, gain: 0.85 })
+    this.tone(out, { type: 'triangle', from: stab ? 1500 : 2600, to: stab ? 2300 : 1700, time: 0.12, gain: 0.05, delay: 0.03 })
+  }
+
   /** The Arc Lance crackles for as long as it is held. Call every frame while it is. */
   arc(shooter: number, at?: Point) {
     const now = this.context?.currentTime ?? 0
@@ -158,9 +166,15 @@ class GameAudio {
     this.noise(out, { filter: 'lowpass', from: 600, time: 0.1, gain: 0.5 })
   }
 
-  draw() {
+  /** Something new in your hands. */
+  draw(blade = false) {
     const out = this.output(undefined, 0.35)
     if (!out) return
+    if (blade) {
+      this.noise(out, { filter: 'bandpass', from: 3600, to: 6500, q: 7, time: 0.22, gain: 0.7 })
+      this.tone(out, { type: 'triangle', from: 2300, to: 2700, time: 0.3, gain: 0.12, delay: 0.05 })
+      return
+    }
     this.noise(out, { filter: 'bandpass', from: 2200, q: 6, time: 0.04, gain: 0.6 })
     this.tone(out, { type: 'triangle', from: 300, to: 900, time: 0.22, gain: 0.2, delay: 0.05 })
   }

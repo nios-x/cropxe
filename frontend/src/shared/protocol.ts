@@ -3,7 +3,7 @@ import type { SkinId } from './skins.ts'
 import type { ModeId } from './modes.ts'
 import type { Input } from './player.ts'
 import type { WallPlace } from './wallShape.ts'
-import { UNARMED, WEAPONS } from './weapons.ts'
+import { MELEE } from './weapons.ts'
 import type { Zone } from './zone.ts'
 
 /*
@@ -127,7 +127,7 @@ export function decodeInputs(view: DataView): { viewTime: number; inputs: Input[
       yaw: view.getFloat32(at + 7),
       pitch: view.getFloat32(at + 11),
     }
-    if (input.weapon >= WEAPONS.length && input.weapon !== UNARMED) return null
+    if (input.weapon > MELEE) return null
     if (!(Math.abs(input.yaw) <= 7) || !(Math.abs(input.pitch) <= 1.6)) return null
     inputs.push(input)
   }

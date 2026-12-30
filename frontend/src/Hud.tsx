@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { controls } from './controls'
 import { online } from './online'
+import { DamageNumbers } from './DamageNumbers'
 import { Minimap } from './Minimap'
 import { lootColor, lootName } from './groundLoot'
 import { MAX_ARMOUR, hasGun } from './shared/loot'
@@ -8,7 +9,7 @@ import { MODES } from './shared/modes'
 import { Ping } from './Ping'
 import { isTouch } from './settings'
 import { SettingsPanel } from './SettingsPanel'
-import { UNARMED, WEAPONS, type Weapon } from './shared/weapons'
+import { HELD, MELEE, WEAPONS, type Weapon } from './shared/weapons'
 import { game, useGame, type FeedEntry } from './store'
 import { TouchControls } from './TouchControls'
 import { Button, Icon } from './ui'
@@ -43,6 +44,7 @@ export function Hud() {
       </div>
       {inMatch && (
         <>
+          <DamageNumbers />
           <Score />
           <Feed />
           <Banner />
@@ -73,7 +75,8 @@ function useClock(every: number) {
 /** Lines around the middle of the screen: `at` turns them, and they move outwards as shots stray. */
 type Mark = { path: string; at: number[]; ring?: boolean }
 const TICKS: Mark = { path: 'M0 0V-8', at: [0, 90, 180, 270] }
-const RETICLES: Record<'cross' | 'burst' | 'rail' | 'scatter' | 'orb' | 'arc', Mark[]> = {
+const RETICLES: Record<'cross' | 'burst' | 'rail' | 'scatter' | 'orb' | 'arc' | 'melee', Mark[]> = {
+  melee: [{ path: 'M-7.500 7.500A10.600 10.600 0 0 1-7.500-7.500', at: [0, 180], ring: true }],
   cross: [TICKS],
   burst: [{ path: 'M0 0V-10', at: [90, 180, 270] }],
   rail: [{ path: 'M0-4V-20', at: [90, 270] }, { path: 'M0-4V-10', at: [180] }],
@@ -86,7 +89,7 @@ const reticleFor = ({ fire, scoped }: Weapon) =>
   RETICLES[fire.kind !== 'bolt' ? fire.kind : fire.pellets > 1 ? 'scatter' : scoped ? 'burst' : 'cross']
 
 function Crosshair() {
-  const weapon = useGame((state): Weapon | undefined => WEAPONS[state.weapon])
+  const weapon = useGame((state): Weapon | undefined => HELD[state.weapon])
   const hit = useGame((state) => state.hit)
   const root = useRef<SVGSVGElement>(null)
 
@@ -233,8 +236,8 @@ function FeedLine({ entry: { killer, victim, weapon, head } }: { entry: FeedEntr
   return (
     <li className={`${panel} px-3 py-1.5`}>
       {killer === null ? <PlayerName id={victim} /> : <PlayerName id={killer} />}
-      <span className="mx-2 text-xs" style={{ color: weapon === null ? '#e0a6ff' : WEAPONS[weapon].color }}>
-        {weapon === null ? 'is out' : `${WEAPONS[weapon].name}${head ? ', headshot' : ''}`}
+      <span className="mx-2 text-xs" style={{ color: weapon === null ? '#e0a6ff' : HELD[weapon].color }}>
+        {weapon === null ? 'is out' : `${HELD[weapon].name}${head ? ', headshot' : ''}`}
       </span>
       {killer !== null && <PlayerName id={victim} />}
     </li>
@@ -261,7 +264,7 @@ function Banner() {
   const seconds = Math.ceil((startsAt - useClock(100)) / 1000)
 
   const drop = useGame((state) => state.drop)
-  const unarmed = useGame((state) => state.weapon === UNARMED)
+  const unarmed = useGame((state) => state.guns === 0)
 
   let title = ''
   let detail: React.ReactNode = null
@@ -282,7 +285,7 @@ function Banner() {
     title = 'Get back in the zone'
   } else if (unarmed) {
     title = 'Find a gun'
-    detail = 'Walk over things on the ground to take them. Yellow on the map is a gun.'
+    detail = 'Walk over things on the ground to take them. Yellow on the map is a gun. Until then you have a knife.'
   }
   if (!title) return null
   return (
@@ -354,13 +357,13 @@ function Weapons() {
   const ammo = useGame((state) => state.ammo)
   const reloading = useGame((state) => state.reloading)
   const guns = useGame((state) => state.guns)
-  const { name, magazine, reload, fire } = WEAPONS[selected] ?? WEAPONS[0]
+  const { name, magazine, reload, fire } = HELD[selected]
   // The Arc Lance uses a charge every tick; seconds mean more
   const left = fire.kind === 'arc' ? Math.ceil((ammo / magazine) * 100) : ammo
   const full = fire.kind === 'arc' ? 100 : magazine
   return (
     <div className={`absolute ${isTouch ? 'bottom-2' : 'bottom-5'} left-1/2 flex -translate-x-1/2 flex-col items-center gap-2`}>
-      {selected === UNARMED ? <p className={`font-semibold leading-9 ${shadow}`}>No gun yet</p> : <div className={`flex items-baseline gap-3 ${shadow}`}>
+      {selected === MELEE ? <p className={`font-semibold leading-9 ${shadow}`}>Knife</p> : <div className={`flex items-baseline gap-3 ${shadow}`}>
         <p className="font-semibold max-sm:hidden">{name}</p>
         {reloading ? (
           <p className="flex items-center gap-2 text-xl font-bold leading-9">
@@ -384,6 +387,13 @@ function Weapons() {
             {i + 1}
           </li>
         ))}
+        <li
+          onPointerDown={() => controls.knife()}
+          className={`flex items-center justify-center gap-1 ${isTouch ? 'pointer-events-auto size-10' : 'h-9 px-2'} text-sm font-semibold ${selected === MELEE ? 'bg-ink/90' : panel}`}
+          style={{ boxShadow: `inset 0 ${selected === MELEE ? -4 : -2}px ${HELD[MELEE].color}` }}
+        >
+          {!isTouch && 'V'}<Icon name="knife" className="size-4.5" />
+        </li>
         {!isTouch && <li
           className={`ml-2 grid h-9 place-items-center whitespace-nowrap ${panel} px-2.5 text-sm ${inMatch && walls === 0 ? 'opacity-50' : ''}`}
           style={{ boxShadow: 'inset 0 -2px #8fe3ff' }}
@@ -400,7 +410,7 @@ const Key = ({ children }: { children: string }) => (
 )
 
 const KEYS = [
-  ['WASD', 'Move'], ['Space', 'Jump'], ['Shift', 'Crouch'], ['R', 'Reload'], ['Q', 'Gloo wall'], ['1–6', 'Guns'], ['Click', 'Fire'], ['Right-click', 'Aim'],
+  ['WASD', 'Move'], ['Space', 'Jump'], ['Shift', 'Crouch'], ['R', 'Reload'], ['Q', 'Gloo wall'], ['1–6', 'Guns'], ['V', 'Knife'], ['Click', 'Fire or slash'], ['Right-click', 'Aim or stab'],
 ]
 
 /** Shown while the mouse is free. A click anywhere outside the settings goes on with the game. */

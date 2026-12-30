@@ -129,12 +129,17 @@ export class WeaponFx {
     this.arcs.push({ from: muzzle.clone(), to, age: 0, life: 1, seed: 0, color })
   }
 
-  /** Where an instant beam stops. `strike` also makes it hit whatever is there. */
+  /** A knife, which marks whatever it reaches. */
+  slash(shooter: number, eye: THREE.Vector3, aim: THREE.Vector3, range: number, color: THREE.Color, damage: number) {
+    this.beamEnd(shooter, eye, aim, range, color, damage, true, 0.6)
+  }
+
   /** Whether a straight shot would reach another player. */
   onTarget(shooter: number, eye: THREE.Vector3, aim: THREE.Vector3, range: number) {
     return this.findPlayer(shooter, eye, aim, traceShot(this.world, eye, aim, range).distance) !== null
   }
 
+  /** Where an instant beam stops. `strike` also makes it hit whatever is there. */
   private beamEnd(shooter: number, eye: THREE.Vector3, aim: THREE.Vector3, range: number, color: THREE.Color, damage: number, strike: boolean, size = 2.2) {
     const hit = traceShot(this.world, eye, aim, range)
     const player = this.findPlayer(shooter, eye, aim, hit.distance)

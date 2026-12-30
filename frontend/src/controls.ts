@@ -3,7 +3,7 @@ import { isTouch, settings } from './settings'
 import { game, isInGame } from './store'
 import { BUTTON } from './shared/player'
 import { hasGun } from './shared/loot'
-import { WEAPONS } from './shared/weapons'
+import { MELEE, WEAPONS } from './shared/weapons'
 
 const KEYS: Record<string, number> = {
   KeyW: BUTTON.forward,
@@ -29,6 +29,8 @@ class Controls {
   /** Presses that may already be over by the next tick, but must still count. */
   private tapped = 0
   private turn = { yaw: 0, pitch: 0 }
+  /** The gun you had in your hands before the knife. */
+  private before = 0
   /** Slows the mouse down while zoomed in. */
   sensitivity = settings.get().sensitivity
   /** Called on a click while dead, to watch somebody else. */
@@ -109,6 +111,18 @@ class Controls {
     this.turn.pitch -= y * RADIANS_PER_PIXEL * this.sensitivity
   }
 
+  /** Takes out the knife, or whatever you had before it. */
+  knife() {
+    const { weapon, guns } = game.get()
+    if (weapon !== MELEE) {
+      this.before = weapon
+      game.set({ weapon: MELEE })
+    } else {
+      const gun = hasGun(guns, this.before) ? this.before : [...WEAPONS.keys()].find((other) => hasGun(guns, other))
+      if (gun !== undefined) game.set({ weapon: gun })
+    }
+  }
+
   private letGo() {
     this.keys.clear()
     this.mouse = this.tapped = this.stick = this.pad = 0
@@ -161,6 +175,7 @@ class Controls {
       if (e.code === 'KeyR') this.tapped |= BUTTON.reload
       if (e.code === 'KeyQ') this.tapped |= BUTTON.wall
       if (e.code === 'KeyM') audio.setVolume(audio.volume > 0 ? 0 : 0.7)
+      if (e.code === 'KeyV' || e.code === 'Digit7') this.knife()
       const index = Number(/^Digit(\d)$/.exec(e.code)?.[1]) - 1
       if (index in WEAPONS && hasGun(game.get().guns, index)) game.set({ weapon: index })
     }, { signal })
@@ -172,8 +187,8 @@ class Controls {
       const { playing, weapon, guns } = game.get()
       if (!playing || e.deltaY === 0 || e.timeStamp - lastWheel < 120) return
       lastWheel = e.timeStamp
-      const mine = [...WEAPONS.keys()].filter((gun) => hasGun(guns, gun))
-      if (mine.length > 0) game.set({ weapon: mine[(mine.indexOf(weapon) + Math.sign(e.deltaY) + mine.length) % mine.length] })
+      const mine = [...[...WEAPONS.keys()].filter((gun) => hasGun(guns, gun)), MELEE]
+      game.set({ weapon: mine[(mine.indexOf(weapon) + Math.sign(e.deltaY) + mine.length) % mine.length] })
     }, { signal, passive: true })
 
     return () => stop.abort()

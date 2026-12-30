@@ -13,6 +13,7 @@ import { drawArc, drawShot } from './shots'
 import type { CollisionWorld } from './shared/collisionWorld'
 import { hitPlayer, type Stance } from './shared/player'
 import type { PlayerState } from './shared/protocol'
+import { MELEE } from './shared/weapons'
 import { game } from './store'
 import type { WeaponFx } from './weaponFx'
 
@@ -63,7 +64,8 @@ export function Characters({ fx, world, local, guns }: Props) {
         const body = crowd.byId.get(shooter)
         const muzzle = body?.root.visible ? body.muzzle : eye
         drawShot(fx, { shooter, input: { seq, weapon, yaw, pitch, buttons: 0 }, ads, eye }, muzzle, eye)
-        fx.flash(muzzle, 0.3, guns[weapon].color)
+        if (weapon === MELEE) body?.swing(ads > 0)
+        else fx.flash(muzzle, 0.3, guns[weapon].color)
       } else if (message.t === 'kill') {
         const body = crowd.byId.get(message.victim)
         if (message.victim === game.get().you) audio.death()
