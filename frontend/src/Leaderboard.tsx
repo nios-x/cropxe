@@ -35,8 +35,8 @@ export function Leaderboard() {
                   <th className="w-10 pb-1 pl-2 font-normal">#</th>
                   <th className="pb-1 font-normal">Player</th>
                   <th className="pb-1 font-normal">Rank</th>
-                  <th className="pb-1 text-right font-normal max-sm:hidden">Wins</th>
-                  <th className="pb-1 pr-2 text-right font-normal">Kills</th>
+                  <th className="pb-1 pl-4 text-right font-normal max-sm:hidden">Wins</th>
+                  <th className="pb-1 pl-4 pr-2 text-right font-normal">Kills</th>
                 </tr>
               </thead>
               <tbody>

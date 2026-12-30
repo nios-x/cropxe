@@ -5,6 +5,10 @@ use tauri::{webview::NewWindowResponse, Manager, Url, WebviewUrl, WebviewWindowB
 
 const GAME_HOST: &str = "cropxe.rwaft.live";
 
+/// Laptops with two graphics cards otherwise give a webview the weak one. With only one card this
+/// changes nothing. The rest is what Tauri passes by itself, which setting anything here replaces.
+const BROWSER_ARGS: &str = "--force_high_performance_gpu --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+
 /// F11 or Alt+Enter for fullscreen, which a webview does not have by itself.
 const SHORTCUTS: &str = r#"
 addEventListener('keydown', async (event) => {
@@ -46,6 +50,7 @@ fn main() {
                 .center()
                 .maximized(true)
                 .background_color(tauri::window::Color(11, 21, 38, 255))
+                .additional_browser_args(BROWSER_ARGS)
                 .initialization_script(SHORTCUTS)
                 .on_navigation(|url| {
                     let here = belongs_here(url);
