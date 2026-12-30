@@ -145,3 +145,20 @@ test('an account file from before there were ranks still opens', () => {
   assert.deepEqual(accounts.rate('a', { solo: false, won: true, place: 1, kills: 0 }), { before: 0, after: 24 })
   accounts.close()
 })
+
+test('input that never arrives counts as loss, and bots have no connection', () => {
+  const [good, bad] = [new FakePeer(), new FakePeer()]
+  const match = new Match('2v2', [good, bad])
+  let seq = 0
+  for (let i = 0; i < 8 / TICK; i++) {
+    const input = { seq: ++seq, buttons: 0, weapon: 0, yaw: 0, pitch: 0 }
+    match.room.receive(good, match.now, [input])
+    if (i % 4 !== 0) match.room.receive(bad, match.now, [input])
+    match.run(TICK)
+  }
+  const { players } = good.all('net').at(-1)!
+  assert.equal(players.length, 4)
+  assert.equal(players[0].loss, 0)
+  assert.ok(players[1].loss! > 20 && players[1].loss! < 28, `${players[1].loss} percent`)
+  assert.deepEqual([players[2].loss, players[2].ping], [null, null])
+})

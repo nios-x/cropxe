@@ -263,3 +263,29 @@ test('ranked matches count for your rank, custom games do not, and leaving is lo
   assert.equal(ann.last('account')!.me.rating, 14)
   await closeAll([ann, ben])
 })
+
+test('everybody hears about the connection of all players, measured by the server', async () => {
+  const [a, b] = await Promise.all([Tester.join('1v1', 'Ann'), Tester.join('1v1', 'Ben')])
+  // Ann answers right away, Ben after 60 ms
+  for (const [tester, delay] of [[a, 0], [b, 60]] as const) {
+    tester.socket.on('message', (data, binary) => {
+      const message: ServerMessage | null = binary ? null : JSON.parse(data.toString())
+      if (message?.t === 'pong') setTimeout(() => tester.send({ t: 'echo', now: message.now }), delay)
+    })
+  }
+  await until(() => a.match && b.match)
+  for (let i = 0; i < 4; i++) {
+    a.send({ t: 'ping', sent: 0 })
+    b.send({ t: 'ping', sent: 0 })
+    b.send({ t: 'echo', now: 1 }) // made up, so it doesn't count
+    await sleep(120)
+  }
+  const pingOf = (name: string) => {
+    const { id } = a.match!.players.find((player) => player.name === name)!
+    return a.last('net')?.players.find((player) => player.id === id)?.ping ?? null
+  }
+  await until(() => pingOf('Ann') !== null && pingOf('Ben') !== null)
+  assert.ok(pingOf('Ann')! < 40, `Ann: ${pingOf('Ann')}`)
+  assert.ok(pingOf('Ben')! >= 55 && pingOf('Ben')! < 130, `Ben: ${pingOf('Ben')}`)
+  await closeAll([a, b])
+})

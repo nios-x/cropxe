@@ -19,7 +19,7 @@ const STRIDE = 2.2 // radians per unit walked
 const STEP = { reach: 0.46, lift: 0.24 }
 const NEAR = 14 // closer than this, the detailed model is worth it
 /** Further away than this, the one with few triangles will do. */
-const FAR = { high: 55, medium: 38, low: 9 }
+const FAR = { extreme: 85, high: 55, medium: 38, low: 9 }
 
 export const TEAM_COLORS = { friend: new THREE.Color('#38b6ff'), enemy: new THREE.Color('#ff4a3d') }
 

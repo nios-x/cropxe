@@ -11,12 +11,12 @@ import { isTouch } from './settings'
 import { SettingsPanel } from './SettingsPanel'
 import { HELD, MELEE, WEAPONS, type Weapon } from './shared/weapons'
 import { game, useGame, type FeedEntry } from './store'
+import { Scoreboard } from './Scoreboard'
+import { ENEMY, FRIEND } from './teamColors'
 import { TouchControls } from './TouchControls'
 import { Button, Icon } from './ui'
 import { crosshair, viewYaw } from './view'
 
-const FRIEND = '#7fd0ff'
-const ENEMY = '#ff8a7f'
 const shadow = '[text-shadow:0_1px_3px_rgb(0_0_0/0.85)]'
 const panel = 'bg-ink/65'
 
@@ -50,12 +50,16 @@ export function Hud() {
           <Banner />
           <Found />
           <Health />
+          <Scoreboard />
         </>
       )}
       {!dead && !dropping && <Weapons />}
       {!dead && !isTouch && <ZiplineHint />}
       {isTouch && playing && (
         <Button aria-label="Pause" className="absolute left-32 top-3 px-3!" onClick={() => controls.release()}><Icon name="pause" /></Button>
+      )}
+      {isTouch && playing && inMatch && (
+        <Button aria-label="Players" className="absolute left-[11.5rem] top-3 z-10 px-3!" onClick={() => game.set({ board: !game.get().board })}><Icon name="friends" /></Button>
       )}
       {!playing && <Pause />}
       {isTouch && <p className="absolute inset-0 z-20 hidden place-items-center bg-ink/90 p-8 text-center text-2xl font-bold portrait:grid">Turn your phone sideways to play</p>}
@@ -420,7 +424,7 @@ const Key = ({ children }: { children: string }) => (
 )
 
 const KEYS = [
-  ['WASD', 'Move'], ['Space', 'Jump'], ['Shift', 'Crouch'], ['R', 'Reload'], ['Q', 'Gloo wall'], ['F', 'Zipline'], ['1-6', 'Guns'], ['E', 'Quick slash'], ['V', 'Knife'], ['Y', 'Inspect'], ['Click', 'Fire or slash'], ['Right-click', 'Aim or stab'],
+  ['Tab', 'Players and ping'], ['WASD', 'Move'], ['Space', 'Jump'], ['Shift', 'Crouch'], ['R', 'Reload'], ['Q', 'Gloo wall'], ['F', 'Zipline'], ['1-6', 'Guns'], ['E', 'Quick slash'], ['V', 'Knife'], ['Y', 'Inspect'], ['Click', 'Fire or slash'], ['Right-click', 'Aim or stab'],
 ]
 
 /** Shown while the mouse is free. A click anywhere outside the settings goes on with the game. */

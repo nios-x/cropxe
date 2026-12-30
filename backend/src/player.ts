@@ -18,6 +18,9 @@ export interface Peer {
   rating: number
   /** Signed in as. */
   account: string | null
+  /** Round trip and how much it varies, in ms; null until measured. */
+  ping: number | null
+  jitter: number | null
   send(message: ServerMessage): void
   sendBinary(data: ArrayBuffer): void
 }
@@ -59,6 +62,9 @@ export class Player {
   /** Final position in the last round played; 1 is best. */
   place = 1
 
+  /** Ticks in which input was due, and how much has come. Both fade, so only the last seconds count. */
+  private due = 0
+  private came = 0
   private queue: Input[] = []
   private budget = MAX_BUDGET
   private idleTicks = 0
@@ -93,6 +99,7 @@ export class Player {
 
   receive(inputs: Input[], lag: number) {
     this.lag = lag
+    this.came += inputs.length
     this.queue.push(...inputs)
     if (this.queue.length > MAX_QUEUE) this.queue.splice(0, this.queue.length - MAX_QUEUE)
   }
@@ -111,6 +118,20 @@ export class Player {
     }
     // Connection trouble: after half a second, stand still rather than hang in the air
     return ++this.idleTicks > 30 ? [{ ...this.input, buttons: 0 }] : []
+  }
+
+  /** Call once for every tick someone is alive. */
+  expectInput() {
+    this.due++
+  }
+
+  /** Percentage of the input that didn't make it here. Call once a second. */
+  measureLoss() {
+    // A few are always still on their way
+    const loss = this.due > 0 ? Math.max(0, 1 - (this.came + 3) / this.due) : 0
+    this.due *= 0.7
+    this.came *= 0.7
+    return Math.round(loss * 100)
   }
 
   remember(time: number) {

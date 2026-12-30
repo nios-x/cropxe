@@ -8,7 +8,6 @@ import { LiteScenery } from './lite'
 const CELL = 80 // merge scenery in square chunks, so off-screen parts can still be skipped
 const GRASS = /^GrassMat(Dry|Teal)?$/
 const LEAVES = /^TreeMaterial$/
-const SANDY = /Sand|Dirt|Quarry|Cliff|digsite/i
 const CLOUDS = /Cloud/i
 // The old sky dome, and a ring that sits under the sea floor
 const REPLACED = /Skybox|RI?ngMat/i
@@ -129,6 +128,6 @@ function createMaterial(source: THREE.Material) {
     : LEAVES.test(source.name)
       ? { strength: 0.18, bend: 0 }
       : undefined
-  applyEnvironmentShader(material, { wind, sandy: SANDY.test(source.name) })
+  applyEnvironmentShader(material, { wind })
   return material
 }

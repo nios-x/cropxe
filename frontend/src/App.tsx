@@ -9,7 +9,7 @@ import { Hud } from './Hud'
 import { online } from './online'
 import { Results } from './Results'
 import { Scene } from './Scene'
-import { useSettings } from './settings'
+import { isRich, useSettings } from './settings'
 import { isInGame, useGame } from './store'
 
 export default function App() {
@@ -22,8 +22,8 @@ export default function App() {
   return (
     <div className="relative h-dvh overflow-hidden bg-slate-900 font-sans text-white">
       {/* The key starts over with another quality, as everything is built for one of them */}
-      <Canvas key={graphics} flat={low} gl={{ antialias: false, powerPreference: 'high-performance' }} shadows={low ? false : 'percentage'} dpr={graphics === 'high' ? [1, 2] : low ? 1 : [1, 1.25]} camera={{ position: [125, 42, 0], fov: 75, far: 12000 }}>
-        <hemisphereLight args={['#bfe0ff', '#8a7a5c', graphics === 'high' ? 1.35 : 1.5]} />
+      <Canvas key={graphics} flat={low} gl={{ antialias: false, powerPreference: 'high-performance' }} shadows={low ? false : 'percentage'} dpr={isRich(graphics) ? [1, 2] : low ? 1 : [1, 1.25]} camera={{ position: [125, 42, 0], fov: 75, far: 12000 }}>
+        <hemisphereLight args={['#bfe0ff', '#8a7a5c', graphics === 'extreme' ? 0.9 : isRich(graphics) ? 1.35 : 1.5]} />
         <Scene />
         {low ? (
           <>

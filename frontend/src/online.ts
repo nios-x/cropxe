@@ -206,7 +206,7 @@ class Online {
     this.history = []
     if (document.pointerLockElement) document.exitPointerLock()
     if (game.get().weapon === MELEE) game.set({ weapon: 0 })
-    game.set({ guns: ALL_GUNS, armour: 0, found: [], queue: null, mode: null, drop: null, playing: false, zone: null, outside: false, players: [], dead: false, spectating: null, roundWinner: null, feed: [], hurts: [], hit: null })
+    game.set({ guns: ALL_GUNS, armour: 0, found: [], queue: null, mode: null, drop: null, playing: false, zone: null, outside: false, players: [], net: [], board: false, dead: false, spectating: null, roundWinner: null, feed: [], hurts: [], hit: null })
   }
 
   private receiveSnapshot(snapshot: Snapshot) {
@@ -233,6 +233,7 @@ class Online {
 
     switch (message.t) {
       case 'pong': {
+        this.send({ t: 'echo', now: message.now })
         const trip = performance.now() - message.sent
         game.set({ ping: Math.round(trip) })
         const offset = message.now + trip / 2 - performance.now()
@@ -278,7 +279,7 @@ class Online {
       }
       case 'match':
         this.history = []
-        game.set({ screen: 'match', rated: null, mode: message.mode, you: message.you, players: message.players, gone: [], queue: null, kills: 0, feed: [] })
+        game.set({ screen: 'match', rated: null, mode: message.mode, you: message.you, players: message.players, gone: [], net: [], board: false, queue: null, kills: 0, feed: [] })
         audio.matchFound()
         break
       case 'round': {
@@ -333,6 +334,9 @@ class Online {
       }
       case 'left':
         game.set({ gone: [...state.gone, message.id] })
+        break
+      case 'net':
+        game.set({ net: message.players })
         break
       case 'roundEnd':
         game.set({ scores: message.scores, roundWinner: message.winner })

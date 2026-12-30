@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { SEA_LEVEL } from './shared/constants'
-import { settings } from './settings'
+import { isRich, settings } from './settings'
 import { NOISE, PULSE_COUNT, shared } from './shaders'
 
 export const SUN_DIRECTION = new THREE.Vector3(0.55, 0.62, 0.42).normalize()
@@ -29,19 +29,16 @@ export const SKY = /* glsl */ `
 type Surface = {
   /** Height attribute drives wind when set: how far it sways, and how far the player bends it. */
   wind?: { strength: number; bend: number }
-  /** Sand and soil get wind ripples and glints. */
-  sandy?: boolean
 }
 
 /**
  * The shader every object in the map goes through. On top of the original textures it adds
- * drifting cloud shadows, surface variation, a sky-lit rim, wet shores, underwater caustics,
+ * drifting cloud shadows, a sky-lit rim, wet shores, underwater caustics,
  * energy waves from the guns, and distance haze.
  */
-export function applyEnvironmentShader(material: THREE.Material, { wind, sandy }: Surface) {
-  const detailed = settings.get().graphics === 'high' && !wind
-  if (detailed) for (const map of Object.values(material)) if (map instanceof THREE.Texture) map.anisotropy = 8
-  material.defines = { ...material.defines, ...(detailed && { DETAILED: 1 }), ...(wind && { WINDY: 1 }), ...(sandy && { SANDY: 1 }) }
+export function applyEnvironmentShader(material: THREE.Material, { wind }: Surface) {
+  if (isRich(settings.get().graphics) && !wind) for (const map of Object.values(material)) if (map instanceof THREE.Texture) map.anisotropy = 8
+  material.defines = { ...material.defines, ...(wind && { WINDY: 1 }) }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uTime: shared.uTime,
@@ -100,7 +97,6 @@ export function applyEnvironmentShader(material: THREE.Material, { wind, sandy }
         #endif
         ${NOISE}
         ${SKY}
-        float roughSurface(vec2 p) { return noise(p * 2.3) * 0.6 + noise(p * 6.1 + 4.7) * 0.4; }
         float caustics(vec2 p) {
           vec2 q = p + vec2(noise(p * 0.9 + uTime * 0.5), noise(p * 0.9 - uTime * 0.4)) * 1.6;
           return pow(1.0 - abs(noise(q * 1.1) * 2.0 - 1.0), 6.0);
@@ -111,13 +107,6 @@ export function applyEnvironmentShader(material: THREE.Material, { wind, sandy }
         '#include <color_fragment>',
         /* glsl */ `
         #include <color_fragment>
-        float patches = noise(vWorld.xz * 0.09 + vWorld.y * 0.2);
-        float grain = noise((vWorld.xz + vWorld.y * 0.7) * 3.1);
-        diffuseColor.rgb *= 0.86 + patches * 0.2 + grain * 0.08;
-        #ifdef SANDY
-          float dunes = sin(vWorld.x * 2.2 + vWorld.z * 3.4 + noise(vWorld.xz * 0.6) * 7.0);
-          diffuseColor.rgb *= 1.0 + dunes * 0.045;
-        #endif
         #ifdef WINDY
           // Dark roots, sunlit tips
           diffuseColor.rgb *= mix(vec3(0.5, 0.62, 0.55), vec3(1.2, 1.16, 0.85), vSway);
@@ -126,27 +115,6 @@ export function applyEnvironmentShader(material: THREE.Material, { wind, sandy }
         float tide = ${SEA_LEVEL.toFixed(2)} + 0.35 + sin(uTime * 0.7 + vWorld.x * 0.08) * 0.12;
         float wet = 1.0 - smoothstep(tide, tide + 0.45, vWorld.y);
         diffuseColor.rgb *= 1.0 - wet * 0.35;
-      `,
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        /* glsl */ `
-        #include <normal_fragment_maps>
-        #ifdef DETAILED
-          // Gentle bumps and worn patches, so that surfaces aren't perfectly smooth from close by.
-          // They fade out before they get smaller than a pixel, where they would shimmer.
-          vec3 upright = inverseTransformDirection(normal, viewMatrix);
-          vec3 face = abs(upright);
-          vec2 spot = face.y > 0.6 ? vWorld.xz : face.x > face.z ? vWorld.zy : vWorld.xy;
-          float clear_ = 1.0 - smoothstep(0.02, 0.09, max(length(dFdx(spot)), length(dFdy(spot))));
-          if (clear_ > 0.0) {
-            float here = roughSurface(spot);
-            vec2 slope = vec2(roughSurface(spot + vec2(0.03, 0.0)), roughSurface(spot + vec2(0.0, 0.03))) - here;
-            vec3 tilt = face.y > 0.6 ? vec3(slope.x, 0.0, slope.y) : face.x > face.z ? vec3(0.0, slope.y, slope.x) : vec3(slope, 0.0);
-            normal = normalize((viewMatrix * vec4(normalize(upright - tilt * 1.5 * clear_), 0.0)).xyz);
-            diffuseColor.rgb *= 1.0 + (here - 0.5) * 0.16 * clear_;
-          }
-        #endif
       `,
       )
       .replace(
@@ -168,12 +136,6 @@ export function applyEnvironmentShader(material: THREE.Material, { wind, sandy }
           // Light shining through the blades when looking towards the sun
           float through = pow(max(dot(-toEye, SUN), 0.0), 3.0) * vSway;
           totalEmissiveRadiance += diffuseColor.rgb * vec3(0.9, 1.0, 0.3) * through * 0.7;
-        #endif
-        #ifdef SANDY
-          float glint = step(0.992, hash(floor(vWorld.xz * 95.0)));
-          float sparkle = pow(max(0.0, sin(hash(floor(vWorld.xz * 95.0) + 3.0) * 60.0 + dot(toEye, vec3(35.0)))), 12.0);
-          float close = 1.0 - smoothstep(3.0, 13.0, distance(cameraPosition, vWorld));
-          totalEmissiveRadiance += vec3(1.0, 0.9, 0.7) * glint * sparkle * close * 1.2 * step(0.7, worldNormal.y);
         #endif
         float depth = ${SEA_LEVEL.toFixed(2)} - vWorld.y;
         if (depth > 0.0) {

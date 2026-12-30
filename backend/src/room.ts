@@ -20,6 +20,7 @@ import { Player, type Peer } from './player.ts'
 const COUNTDOWN = 4000
 const ROUND_BREAK = 4500
 const SNAPSHOT_EVERY = 2 // ticks
+const NET_EVERY = 60 // ticks
 const MAX_LAG = 350
 const ARC_TICKS = 5 // the arc hurts 12 times a second
 const WALL_COOLDOWN = 0.5
@@ -137,6 +138,7 @@ export class Room {
         player.nextInputs().forEach((input) => (player.input = input))
         continue
       }
+      player.expectInput()
       const inputs = player.bot ? [player.bot.think(this, player)] : player.nextInputs()
       if (inputs.length > 0) player.beaming = false
       for (const input of inputs) this.apply(player, input)
@@ -152,6 +154,7 @@ export class Room {
     this.settleDamage()
     if (this.phase === 'live') this.checkRoundOver()
     if (this.ticks % SNAPSHOT_EVERY === 0) this.sendSnapshots()
+    if (this.ticks % NET_EVERY === 0) this.sendNetStats()
   }
 
   isEnemy(a: Player, b: Player) {
@@ -547,6 +550,15 @@ export class Room {
         }),
       )
     }
+  }
+
+  private sendNetStats() {
+    const players = this.players.map((player) => {
+      const { id, peer, kills, alive } = player
+      const round = (value?: number | null) => (value == null ? null : Math.round(value))
+      return { id, ping: round(peer?.ping), jitter: round(peer?.jitter), loss: peer && player.measureLoss(), kills, alive }
+    })
+    this.broadcast({ t: 'net', players })
   }
 
   private broadcast(message: ServerMessage, except?: Player) {

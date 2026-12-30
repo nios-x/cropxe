@@ -21,10 +21,16 @@ const MAX_MESSAGES_PER_SECOND = 300
 const MAX_CLIENTS = 400
 const MAX_BUFFERED = 256 * 1024
 const HEARTBEAT = 10_000
+const ECHO_PATIENCE = 3000
+const TRIPS_KEPT = 9
 const DIST = fileURLToPath(new URL('../../frontend/dist', import.meta.url))
 
 /** Server clock in milliseconds. Unlike Date.now() it never jumps. */
 const clock = () => performance.now()
+
+function median(values: number[]) {
+  return values.toSorted((a, b) => a - b)[values.length >> 1] ?? 0
+}
 
 class Client implements Peer {
   name = 'Player'
@@ -33,6 +39,12 @@ class Client implements Peer {
   rating = 0
   account: string | null = null
   responsive = true
+  ping: number | null = null
+  jitter: number | null = null
+  /** The latest round trips, newest last. */
+  private trips: number[] = []
+  /** The pong whose echo is awaited. */
+  private asked = 0
   private socket: WebSocket
   private messages = 0
   private windowStart = 0
@@ -56,6 +68,21 @@ class Client implements Peer {
   sendBinary(data: ArrayBuffer) {
     // Skip snapshots for a connection that can't keep up; the next one replaces them anyway
     if (this.socket.readyState === this.socket.OPEN && this.socket.bufferedAmount < MAX_BUFFERED) this.socket.send(data)
+  }
+
+  pong(sent: number, now: number) {
+    this.send({ t: 'pong', sent, now })
+    if (this.asked === 0 || now - this.asked > ECHO_PATIENCE) this.asked = now
+  }
+
+  echo(asked: number, now: number) {
+    if (asked !== this.asked) return
+    this.asked = 0
+    this.trips.push(now - asked)
+    if (this.trips.length > TRIPS_KEPT) this.trips.shift()
+    // Medians, so that one hiccup doesn't count
+    this.ping = median(this.trips)
+    this.jitter = median(this.trips.slice(1).map((trip, i) => Math.abs(trip - this.trips[i])))
   }
 
   isFlooding(now: number) {
@@ -129,7 +156,10 @@ export async function startServer({ port, wait, data = ':memory:' }: { port: num
     }
     switch (message?.t) {
       case 'ping':
-        if (typeof message.sent === 'number') client.send({ t: 'pong', sent: message.sent, now })
+        if (typeof message.sent === 'number') client.pong(message.sent, now)
+        break
+      case 'echo':
+        if (typeof message.now === 'number') client.echo(message.now, now)
         break
       case 'hello': {
         if (client.account) break

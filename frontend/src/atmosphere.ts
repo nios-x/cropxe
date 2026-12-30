@@ -2,8 +2,9 @@ import * as THREE from 'three'
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { SUN_DIRECTION } from './environment'
 
-const vertexShader = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
-const DEPTH = /* glsl */ `
+export const fullScreenVertex = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
+/** Where the things on the screen are, as seen from the camera. */
+export const DEPTH = /* glsl */ `
   uniform sampler2D tDepth;
   uniform mat4 uUnproject;
   varying vec2 vUv;
@@ -19,7 +20,7 @@ const DEPTH = /* glsl */ `
  * of the sun (green). Both are worked out from the depth of the picture, at half its size.
  */
 const gatherShader = {
-  vertexShader,
+  vertexShader: fullScreenVertex,
   uniforms: {
     tDepth: { value: null as THREE.Texture | null },
     uUnproject: { value: new THREE.Matrix4() },
@@ -74,7 +75,7 @@ const gatherShader = {
 }
 
 const applyShader = {
-  vertexShader,
+  vertexShader: fullScreenVertex,
   uniforms: {
     tDepth: gatherShader.uniforms.tDepth,
     uUnproject: gatherShader.uniforms.uUnproject,

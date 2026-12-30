@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { SUN_DIRECTION } from './environment'
-import { settings } from './settings'
+import { isRich, settings } from './settings'
 import { shared } from './shaders'
 
 const SHADOW_RANGE = 75
@@ -16,6 +16,7 @@ export function Sun() {
 
   useFrame(({ camera }) => {
     if (!light.current) return
+    shared.sun = light.current
     const moved = camera.position.distanceTo(drawnAt.current) >= REDRAW_DISTANCE
     if (!moved && !shared.shadowsDirty) return
     shared.shadowsDirty = false
@@ -31,10 +32,10 @@ export function Sun() {
     <directionalLight
       ref={light}
       color="#fff0d8"
-      intensity={graphics === 'high' ? 3.5 : 3}
+      intensity={graphics === 'extreme' ? 4.4 : graphics === 'high' ? 3.5 : 3}
       castShadow={graphics !== 'low'}
       shadow-autoUpdate={false}
-      shadow-mapSize={graphics === 'high' ? [4096, 4096] : [1024, 1024]}
+      shadow-mapSize={isRich(graphics) ? [4096, 4096] : [1024, 1024]}
       shadow-bias={-0.0004}
       shadow-normalBias={0.06}
     >

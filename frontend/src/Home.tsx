@@ -86,7 +86,7 @@ export function Home() {
 
 const TIPS = isTouch
   ? ['Every agent plays the same, so pick the one you like.', 'A gloo wall stops bullets. Put one up while you reload.', 'The knife makes you run faster.', 'Tap the knife button to slash without putting your gun away.', 'Crouch to make your shots land closer together.']
-  : ['Press E to slash with the knife and go straight back to your gun.', 'Press V for the knife. You run faster with it in your hand.', 'Right-click with the knife to stab. From behind it does double damage.', 'Press Q for a gloo wall. It stops bullets while you reload.', 'Want to fight your friends? Pick Custom and put them on the other team.', 'In a battleground you land with only a knife. Look for guns on the ground.']
+  : ['Hold Tab in a match to see all players and their connection.', 'Press E to slash with the knife and go straight back to your gun.', 'Press V for the knife. You run faster with it in your hand.', 'Right-click with the knife to stab. From behind it does double damage.', 'Press Q for a gloo wall. It stops bullets while you reload.', 'Want to fight your friends? Pick Custom and put them on the other team.', 'In a battleground you land with only a knife. Look for guns on the ground.']
 
 /** Places on the island. The first one is also in index.html. */
 const SCENES = ['/loading.webp', '/loading-2.webp', '/loading-3.webp']

@@ -4,7 +4,8 @@ import { isTouch, settings, useSettings, type Graphics } from './settings'
 import { game, useGame } from './store'
 
 const LEVELS: Record<Graphics, string> = {
-  high: 'Every effect',
+  extreme: 'Bounced light, sun shafts and sea reflections. Needs a strong graphics card',
+  high: 'Every usual effect',
   medium: 'No glow, softer shadows',
   low: 'No shaders or shadows. For phones and slow computers',
 }
@@ -30,7 +31,7 @@ export function SettingsPanel() {
       />
       <fieldset disabled={inMatch}>
         <legend>Graphics</legend>
-        <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
           {(Object.keys(LEVELS) as Graphics[]).map((level) => (
             <label key={level} className="cut cursor-pointer bg-white/10 py-2.5 text-center font-semibold hover:bg-white/20 has-checked:bg-white has-checked:text-ink has-disabled:cursor-default has-focus-visible:outline-2 has-focus-visible:-outline-offset-4">
               <input

@@ -165,6 +165,7 @@ class Controls {
   private letGo() {
     this.keys.clear()
     this.mouse = this.tapped = this.stick = this.pad = 0
+    game.set({ board: false })
   }
 
   /** Starts listening. Returns a function that stops again. */
@@ -210,6 +211,10 @@ class Controls {
         e.preventDefault()
         this.keys.add(e.code)
       }
+      if (e.code === 'Tab') {
+        e.preventDefault()
+        game.set({ board: true })
+      }
       if (e.repeat) return
       if (e.code === 'KeyR') this.tapped |= BUTTON.reload
       if (e.code === 'KeyQ') this.tapped |= BUTTON.wall
@@ -222,7 +227,10 @@ class Controls {
       if (index in WEAPONS && hasGun(game.get().guns, index)) game.set({ weapon: index })
     }, { signal })
     // keyup never arrives if the window loses focus, which is why blur releases everything
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code), { signal })
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code)
+      if (e.code === 'Tab') game.set({ board: false })
+    }, { signal })
 
     let lastWheel = 0
     window.addEventListener('wheel', (e) => {

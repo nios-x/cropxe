@@ -31,9 +31,14 @@ export type ClientMessage =
   | { t: 'addFriend'; name: string }
   | { t: 'acceptFriend' | 'removeFriend' | 'inviteFriend'; id: string }
   | { t: 'ping'; sent: number }
+  /** The answer to a pong, with its `now`: this is how the server measures your ping. */
+  | { t: 'echo'; now: number }
 
 export type PlayerInfo = { id: number; name: string; team: number; bot: boolean; skin: SkinId }
 export type Standing = PlayerInfo & { kills: number; damage: number; place: number }
+
+/** How someone is doing. Ping and jitter are in ms, and null for bots or if not known yet; loss is in percent. */
+export type NetStats = { id: number; ping: number | null; jitter: number | null; loss: number | null; kills: number; alive: boolean }
 
 export type Profile = {
   id: string
@@ -91,6 +96,8 @@ export type ServerMessage =
   | { t: 'hurt'; from: number | null; damage: number; x: number; z: number }
   | { t: 'kill'; killer: number | null; victim: number; weapon: number | null; head: boolean; alive: number }
   | { t: 'left'; id: number }
+  /** About everybody in the match, once a second. */
+  | { t: 'net'; players: NetStats[] }
   | { t: 'roundEnd'; winner: number; scores: number[] }
   | { t: 'matchEnd'; winner: number; standings: Standing[] }
 

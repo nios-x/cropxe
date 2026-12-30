@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { ALL_GUNS } from './shared/loot'
 import type { ModeId } from './shared/modes'
-import type { Friend, Leader, LobbyInfo, PlayerInfo, Profile, Standing } from './shared/protocol'
+import type { Friend, Leader, LobbyInfo, NetStats, PlayerInfo, Profile, Standing } from './shared/protocol'
 import type { SkinId } from './shared/skins'
 import type { Zone } from './shared/zone'
 
@@ -49,6 +49,10 @@ type State = {
   you: number
   players: PlayerInfo[]
   gone: number[]
+  /** Everybody's connection and kills, from the server. */
+  net: NetStats[]
+  /** The list of players is open. */
+  board: boolean
   health: number
   /** Health of living teammates by player id. */
   team: Record<number, number>
@@ -100,6 +104,8 @@ let state: State = {
   you: 0,
   players: [],
   gone: [],
+  net: [],
+  board: false,
   health: 100,
   team: {},
   walls: 0,

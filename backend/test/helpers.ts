@@ -17,6 +17,8 @@ export class FakePeer implements Peer {
   level = 1
   rating = 0
   account = null
+  ping: number | null = null
+  jitter: number | null = null
   messages: ServerMessage[] = []
   snapshot: ReturnType<typeof decodeSnapshot> | null = null
   send(message: ServerMessage) {

@@ -12,6 +12,8 @@ export const shared = {
   /** 0..1, how far the view has moved into a scope's lens. */
   uScope: { value: 0 },
   uScopeColor: { value: new THREE.Color() },
+  /** The light that casts the shadows. */
+  sun: null as THREE.DirectionalLight | null,
   /** Set when something that casts a shadow has changed. */
   shadowsDirty: false,
   /** Energy waves crossing the map: position, and age from 0 to 1 (1 = finished). */
