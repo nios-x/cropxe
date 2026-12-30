@@ -1,20 +1,13 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { paint } from './paint'
 import { shared } from './shaders'
 import { settings } from './settings'
 import { ZIPLINES, footings, poleAt } from './shared/ziplines'
 
-const STEEL = new THREE.Color('#38465c')
-const YELLOW = new THREE.Color('#ffc233')
-
-function paint(geometry: THREE.BufferGeometry, { r, g, b }: THREE.Color) {
-  const flat = geometry.toNonIndexed()
-  flat.deleteAttribute('uv')
-  const colors = new Float32Array(flat.attributes.position.count * 3)
-  for (let i = 0; i < colors.length; i += 3) colors.set([r, g, b], i)
-  return flat.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-}
+const STEEL = '#38465c'
+const YELLOW = '#ffc233'
 
 /** Poles at both ends, and lights running along the cable. */
 export function Ziplines() {
@@ -23,7 +16,7 @@ export function Ziplines() {
     const metal = ZIPLINES.flatMap((zip) => footings(zip).flatMap(({ at, height }) => {
       const { x, z } = poleAt(zip, at)
       const ground = at.y - height
-      const post = (radius: number, tall: number, y: number, color: THREE.Color) => paint(new THREE.CylinderGeometry(radius, radius, tall, 10).translate(x, ground + y, z), color)
+      const post = (radius: number, tall: number, y: number, color: string) => paint(new THREE.CylinderGeometry(radius, radius, tall, 10).translate(x, ground + y, z), color)
       return [
         post(0.12, height + 0.4, height / 2 + 0.2, STEEL),
         post(0.42, 0.16, 0.08, STEEL),

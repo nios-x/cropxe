@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { audio } from './audio'
+import { Daily } from './Daily'
 import { online } from './online'
 import { MODES } from './shared/modes'
 import { game, useGame } from './store'
@@ -10,6 +11,7 @@ export function Results() {
   const results = useGame((state) => state.results)
   const me = useGame((state) => state.me)
   const rated = useGame((state) => state.rated)
+  const earned = useGame((state) => state.earned)
   const alone = useGame((state) => state.lobby?.members.length === 1)
   const won = results?.winner === results?.team
 
@@ -28,8 +30,10 @@ export function Results() {
           <p className="-mt-2 flex items-center gap-3">
             Level {me.level}
             <span className="h-1.5 flex-1 bg-white/20"><span className="block h-full bg-sun transition-[width] duration-700" style={{ width: `${me.progress * 100}%` }} /></span>
+            {earned && <span className="text-sun">+{earned.xp} XP</span>}
           </p>
         )}
+        {me && earned && <Daily daily={me.daily} className="flat:hidden" />}
         <div className="overflow-y-auto">
           <table className="w-full text-left text-sm">
             <thead className="text-slate-300">

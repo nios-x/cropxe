@@ -1,10 +1,10 @@
 import { useEffect, useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { AGENTS_NEAR_URL, agents, readAgents } from './agents'
+import { agents, readAgents } from './agents'
 import { AT_EASE, Character } from './character'
 import type { GunModel } from './gunModel'
+import { loadDetailedAgents } from './models'
 import { online } from './online'
 import { takeFaces } from './pictures'
 import { settings } from './settings'
@@ -164,7 +164,7 @@ export function LobbyStage({ guns, world }: { guns: GunModel[]; world: Collision
   useEffect(() => {
     if (!ready || agents.near || settings.get().graphics === 'low') return
     let gone = false
-    new GLTFLoader().loadAsync(AGENTS_NEAR_URL).then(
+    loadDetailedAgents().then(
       ({ scene }) => {
         agents.near ??= readAgents(scene)
         // The graphics may have been changed in the meantime, and this renderer with them

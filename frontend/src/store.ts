@@ -2,10 +2,13 @@ import { useSyncExternalStore } from 'react'
 import { ALL_GUNS } from './shared/loot'
 import type { ModeId } from './shared/modes'
 import type { Friend, Leader, LobbyInfo, NetStats, PlayerInfo, Profile, Standing } from './shared/protocol'
+import type { PowerId } from './shared/powers'
 import type { SkinId } from './shared/skins'
 import type { Zone } from './shared/zone'
 
 export type Screen = 'home' | 'practice' | 'match' | 'results'
+export type Supply = { x: number; y: number; z: number; landsAt: number }
+export type Mark = { key: number; by: number; x: number; y: number; z: number; enemy: boolean }
 export type FeedEntry = { key: number; killer: number | null; victim: number; weapon: number | null; head: boolean }
 
 type State = {
@@ -45,6 +48,13 @@ type State = {
   /** A zipline is within reach, or you are on it. */
   zip: 'near' | 'riding' | null
 
+  /** What your agent can do, seconds until you can do it again, and whether it works right now. */
+  power: PowerId
+  powerRest: number
+  powerOn: boolean
+  /** Enemies you can see through walls. */
+  revealed: number[]
+
   mode: ModeId | null
   you: number
   players: PlayerInfo[]
@@ -66,6 +76,18 @@ type State = {
   /** Server time at which the round begins. */
   startsAt: number
   zone: Zone | null
+  /** Crates on their way down, or just landed. */
+  supplies: Supply[]
+  /** What your team has pointed out. */
+  marks: Mark[]
+  chat: { key: number; by: number; text: string }[]
+  /** The list of things to say is open. */
+  talking: boolean
+  dancing: boolean
+  /** Praise for what you have just done. */
+  callout: { key: number; text: string } | null
+  /** Experience from the last match, and the challenges it finished. */
+  earned: { xp: number; challenges: string[] } | null
   /** You are outside the zone and losing health. */
   outside: boolean
   roundWinner: number | null
@@ -100,6 +122,10 @@ let state: State = {
   ammo: 0,
   reloading: false,
   drop: null,
+  power: 'dash',
+  powerRest: 0,
+  powerOn: false,
+  revealed: [],
   mode: null,
   you: 0,
   players: [],
@@ -118,6 +144,13 @@ let state: State = {
   startsAt: 0,
   zone: null,
   outside: false,
+  supplies: [],
+  marks: [],
+  chat: [],
+  talking: false,
+  dancing: false,
+  callout: null,
+  earned: null,
   roundWinner: null,
   feed: [],
   hit: null,

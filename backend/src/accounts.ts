@@ -3,10 +3,11 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { rateMatch } from '../../frontend/src/shared/ranks.ts'
+import { CHALLENGE_XP, LONGEST_STREAK_BONUS, STREAK_XP, challenge, challengesOn, dayOf, type DailyProgress, type Tally } from '../../frontend/src/shared/challenges.ts'
 import type { Friend, Leader, Profile } from '../../frontend/src/shared/protocol.ts'
 import { isSkinId, type SkinId } from '../../frontend/src/shared/skins.ts'
 
-type Row = { id: string; name: string; tag: string; skin: string; xp: number; matches: number; wins: number; kills: number; rating: number }
+type Row = { id: string; name: string; tag: string; skin: string; xp: number; matches: number; wins: number; kills: number; rating: number; daily: string | null }
 
 const XP = { match: 50, kill: 20, win: 100 }
 const MAX_FRIENDS = 100
@@ -44,6 +45,7 @@ export class Accounts {
     // Added later: files from before that don't have it yet
     const columns = this.db.prepare('PRAGMA table_info(accounts)').all()
     if (!columns.some(({ name }) => name === 'rating')) this.db.exec('ALTER TABLE accounts ADD COLUMN rating INTEGER NOT NULL DEFAULT 0')
+    if (!columns.some(({ name }) => name === 'daily')) this.db.exec('ALTER TABLE accounts ADD COLUMN daily TEXT')
     this.db.exec('CREATE INDEX IF NOT EXISTS account_ratings ON accounts (rating DESC, wins DESC, kills DESC, created) WHERE matches > 0')
   }
 
@@ -65,15 +67,31 @@ export class Accounts {
   }
 
   profile(id: string): Profile {
-    const { xp, name, tag, matches, wins, kills, rating, ...row } = this.row(id)
+    const { xp, name, tag, matches, wins, kills, rating, daily, ...row } = this.row(id)
     const level = levelOf(xp)
     const progress = (xp - xpFor(level)) / (xpFor(level + 1) - xpFor(level))
-    return { id, name, tag, skin: skinOf(row.skin), level, progress, matches, wins, kills, rating }
+    return { id, name, tag, skin: skinOf(row.skin), level, progress, matches, wins, kills, rating, daily: today(daily) }
   }
 
-  record(id: string, won: boolean, kills: number) {
-    const xp = XP.match + kills * XP.kill + (won ? XP.win : 0)
-    this.db.prepare('UPDATE accounts SET matches = matches + 1, wins = wins + ?, kills = kills + ?, xp = xp + ? WHERE id = ?').run(Number(won), kills, xp, id)
+  /** Writes down a match. Returns the experience it was worth, and the challenges it finished. */
+  record(id: string, tally: Tally, now = Date.now()) {
+    const daily = today(this.row(id).daily, now)
+    let xp = XP.match + tally.kills * XP.kill + tally.wins * XP.win
+    const saved: DailyProgress | null = JSON.parse(this.row(id).daily ?? 'null')
+    if (saved?.day !== daily.day) {
+      daily.streak++
+      xp += Math.min(daily.streak, LONGEST_STREAK_BONUS) * STREAK_XP
+    }
+    const challenges: string[] = []
+    for (const entry of daily.done) {
+      const { goal, text } = challenge(entry.id)
+      const before = entry.count
+      entry.count = Math.min(goal, before + tally[entry.id])
+      if (before < goal && entry.count === goal) challenges.push(text)
+    }
+    xp += challenges.length * CHALLENGE_XP
+    this.db.prepare('UPDATE accounts SET matches = matches + 1, wins = wins + ?, kills = kills + ?, xp = xp + ?, daily = ? WHERE id = ?').run(tally.wins, tally.kills, xp, JSON.stringify(daily), id)
+    return { xp, challenges }
   }
 
   /** Changes the rating after a ranked match. */
@@ -133,6 +151,16 @@ export class Accounts {
     return this.people('SELECT a AS id FROM friends WHERE b = ? AND accepted = 0', id)
   }
 
+  /** Goes up with every change. */
+  get changes() {
+    return Number(this.db.prepare('SELECT total_changes() AS n').get()?.n)
+  }
+
+  /** Writes a complete copy to a new file. */
+  copyTo(file: string) {
+    this.db.prepare('VACUUM INTO ?').run(file)
+  }
+
   close() {
     this.db.close()
   }
@@ -162,8 +190,16 @@ export class Accounts {
   }
 
   private row(id: string) {
-    return this.db.prepare('SELECT id, name, tag, skin, xp, matches, wins, kills, rating FROM accounts WHERE id = ?').get(id) as unknown as Row
+    return this.db.prepare('SELECT id, name, tag, skin, xp, matches, wins, kills, rating, daily FROM accounts WHERE id = ?').get(id) as unknown as Row
   }
+}
+
+/** How far someone is with the challenges of today. The days in a row end when one is left out. */
+function today(saved: string | null, now = Date.now()): DailyProgress {
+  const day = dayOf(now)
+  const last: DailyProgress | null = JSON.parse(saved ?? 'null')
+  if (last?.day === day) return last
+  return { day, done: challengesOn(day).map((id) => ({ id, count: 0 })), streak: last?.day === day - 1 ? last.streak : 0 }
 }
 
 const skinOf = (skin: string): SkinId => (isSkinId(skin) ? skin : 'kite')

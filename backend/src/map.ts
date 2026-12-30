@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs'
-import { GLTFLoader, type Octree } from '../../frontend/src/shared/three.ts'
-import { MAP_POSITION, MAP_URL } from '../../frontend/src/shared/constants.ts'
+import { GLTFLoader, MeshoptDecoder, type Octree } from '../../frontend/src/shared/three.ts'
+import { MAP_POSITION } from '../../frontend/src/shared/constants.ts'
 import { buildCollisionWorld } from '../../frontend/src/shared/playerPhysics.ts'
 
 const JSON_CHUNK = 0x4e4f534a
 
 /** Loads the same map file the game draws, so players collide with exactly what they see. */
 export async function loadMap(): Promise<Octree> {
-  const file = readFileSync(new URL(`../../frontend/public${MAP_URL}`, import.meta.url))
-  const { scene } = await new GLTFLoader().parseAsync(withoutTextures(file), '')
+  const file = readFileSync(new URL('../../frontend/src/models/map.glb', import.meta.url))
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(withoutTextures(file), '')
   return buildCollisionWorld(scene, MAP_POSITION)
 }
 

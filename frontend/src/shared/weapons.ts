@@ -159,6 +159,10 @@ export const KNIFE: Weapon = {
 export const MELEE = WEAPONS.length
 /** Everything you can have in your hands. */
 export const HELD: Weapon[] = [...WEAPONS, KNIFE]
+/** What a kill by an exploding barrel counts as. */
+export const EXPLOSION = HELD.length
+/** What a kill by a shockwave counts as. */
+export const SHOCK = HELD.length + 1
 /** How much faster you run with a knife, and how much more it hurts from behind. */
 export const KNIFE_PACE = 1.18
 export const BACKSTAB = 2

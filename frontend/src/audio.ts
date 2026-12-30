@@ -1,6 +1,7 @@
 import type { Vector3 } from 'three'
 import { GUNSHOTS, gunshot, reloading } from './gunSounds'
 import { settings } from './settings'
+import type { PowerId } from './shared/powers'
 
 type Point = { x: number; y: number; z: number }
 type Tone = { type?: OscillatorType; from: number; to?: number; time: number; gain: number; delay?: number }
@@ -262,6 +263,70 @@ class GameAudio {
     for (let i = 0; i < 9; i++) {
       this.tone(out, { type: 'triangle', from: 1400 + Math.random() * 3200, time: 0.16, gain: 0.1, delay: Math.random() * 0.35 })
     }
+  }
+
+  /** A jump pad throws you up. */
+  launch() {
+    const out = this.output(undefined, 1)
+    if (!out) return
+    this.tone(out, { type: 'triangle', from: 170, to: 1050, time: 0.38, gain: 0.35 })
+    this.noise(out, { filter: 'bandpass', from: 500, to: 3200, q: 1.5, time: 0.55, gain: 0.5 })
+  }
+
+  explosion(at: Point) {
+    const out = this.output(at, 4, true)
+    if (!out) return
+    this.tone(out, { from: 130, to: 28, time: 0.9, gain: 1.1 })
+    this.noise(out, { filter: 'lowpass', from: 3800, to: 160, time: 1.1, gain: 1.2 })
+    this.noise(out, { filter: 'highpass', from: 2200, time: 0.09, gain: 0.7 })
+    for (let i = 0; i < 5; i++) this.noise(out, { filter: 'bandpass', from: 700 + Math.random() * 1800, q: 5, time: 0.07, gain: 0.35, delay: 0.25 + Math.random() * 0.7 })
+  }
+
+  /** An agent uses their power. */
+  power(kind: PowerId, at?: Point) {
+    if (kind === 'shockwave') {
+      const out = this.output(at, 2.5, true)
+      if (!out) return
+      this.tone(out, { from: 210, to: 34, time: 0.6, gain: 1 })
+      this.noise(out, { filter: 'bandpass', from: 2600, to: 220, q: 0.8, time: 0.55, gain: 0.9 })
+      return
+    }
+    const out = this.output(at, 1.4)
+    if (!out) return
+    const rush = kind === 'dash' || kind === 'leap' || kind === 'sprint'
+    if (rush) {
+      this.noise(out, { filter: 'bandpass', from: 700, to: 3800, q: 1.2, time: 0.3, gain: 0.8 })
+      this.tone(out, { type: 'triangle', from: 260, to: 880, time: 0.2, gain: 0.25 })
+    } else if (kind === 'cloak') {
+      this.tone(out, { type: 'sine', from: 1200, to: 180, time: 0.6, gain: 0.35 })
+      this.noise(out, { filter: 'highpass', from: 4200, time: 0.5, gain: 0.2 })
+    } else {
+      const pitches = kind === 'reveal' ? [1320, 990, 1320] : kind === 'repair' ? [523, 659, 988] : [330, 495, 660]
+      pitches.forEach((from, i) => this.tone(out, { type: 'triangle', from, time: 0.3, gain: 0.3, delay: i * 0.08 }))
+    }
+  }
+
+  /** A crate has left the plane. */
+  supply() {
+    this.notes([392, 523, 392, 523, 784], 0.12, 0.22, 'triangle')
+  }
+
+  crateOpens(at: Point) {
+    const out = this.output(at, 2)
+    if (!out) return
+    this.tone(out, { from: 110, to: 45, time: 0.25, gain: 0.9 })
+    this.noise(out, { filter: 'bandpass', from: 1500, to: 500, q: 1, time: 0.3, gain: 0.7 })
+  }
+
+  /** Somebody in your team points something out. */
+  mark(enemy: boolean) {
+    this.notes(enemy ? [988, 740] : [740, 988], 0.07, 0.12, 'triangle')
+  }
+
+  /** Several kills in a row: higher every time. */
+  streak(kills: number) {
+    const step = 2 ** ((Math.min(kills, 6) - 2) / 6)
+    this.notes([784, 988, 1175, 1568].map((pitch) => pitch * step), 0.06, 0.35, 'triangle')
   }
 
   hitMarker(head: boolean) {

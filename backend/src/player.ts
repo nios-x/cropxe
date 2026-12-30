@@ -1,6 +1,7 @@
 import type { CollisionWorld } from '../../frontend/src/shared/collisionWorld.ts'
 import { MAX_HEALTH } from '../../frontend/src/shared/constants.ts'
 import { ALL_GUNS } from '../../frontend/src/shared/loot.ts'
+import { POWER_OF } from '../../frontend/src/shared/powers.ts'
 import type { Mode } from '../../frontend/src/shared/modes.ts'
 import type { Input, Stance } from '../../frontend/src/shared/player.ts'
 import { PlayerBody } from '../../frontend/src/shared/playerPhysics.ts'
@@ -62,6 +63,14 @@ export class Player {
   /** Final position in the last round played; 1 is best. */
   place = 1
 
+  /** Kills with a shot to the head, uses of a jump pad, and barrels blown up. */
+  headshots = 0
+  pads = 0
+  barrels = 0
+  /** When they last pointed something out, and last said something. */
+  lastMark = -Infinity
+  lastSaying = -Infinity
+
   /** Ticks in which input was due, and how much has come. Both fade, so only the last seconds count. */
   private due = 0
   private came = 0
@@ -78,6 +87,7 @@ export class Player {
     this.peer = peer
     this.bot = bot
     this.body = new PlayerBody(world, new THREE.Vector3(0, 2.1, 8))
+    this.body.power = POWER_OF[skin]
   }
 
   respawn(eye: THREE.Vector3, yaw: number, { walls, drop, loot }: Mode) {

@@ -31,6 +31,10 @@ const ICONS = {
   zip: 'M3 6l18 5M12 8.500v5M8 21l1-7h6l1 7M9 14l3-4 3 4',
   trophy: 'M8 4h8v6a4 4 0 0 1-8 0ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 3v4m-4 2h8',
   knife: 'M20 4 10.500 13.500l2 2C17 12 20 8 20 4ZM8.500 12.500l4.500 4.500M9.500 15.500 5 20',
+  power: 'M13 3 5 13.500h6L10 21l8-10.500h-6Z',
+  chat: 'M4 5h16v11h-9l-4 4v-4H4Z',
+  flag: 'M6 21V4h12l-3 4 3 4H6',
+  crate: 'M4 8h16v11H4Zm0 0 3-4h10l3 4M12 8v11',
   fire: 'M12 12m-6 0a6 6 0 1 0 12 0 6 6 0 1 0-12 0M12 12m-1.500 0a1.500 1.500 0 1 0 3 0 1.500 1.500 0 1 0-3 0',
 }
 export type IconName = keyof typeof ICONS

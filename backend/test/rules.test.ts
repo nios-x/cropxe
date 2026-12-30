@@ -12,7 +12,7 @@ import { BUTTON } from '../../frontend/src/shared/player.ts'
 import { WeaponControl } from '../../frontend/src/shared/weaponControl.ts'
 import { TICK } from '../../frontend/src/shared/constants.ts'
 import { WEAPONS } from '../../frontend/src/shared/weapons.ts'
-import { FakePeer, Match, nav, world } from './helpers.ts'
+import { FakePeer, Match, nav, world, tally } from './helpers.ts'
 
 test('guns run empty, reload by themselves, and can be reloaded early', () => {
   WEAPONS.forEach(({ name, magazine, reload }, weapon) => {
@@ -84,9 +84,10 @@ test('names, levels and friendships', () => {
   assert.ok(ben.token)
   assert.equal(accounts.signIn(ann.token!, 'Ann', 'wren').profile.id, ann.profile.id)
   assert.deepEqual([ann.profile.level, ann.profile.progress], [1, 0])
-  accounts.record(ann.profile.id, true, 5)
+  accounts.record(ann.profile.id, tally({ wins: 1, kills: 5 }))
   const after = accounts.profile(ann.profile.id)
-  assert.deepEqual([after.level, after.wins, after.kills, after.matches], [2, 1, 5, 1])
+  assert.deepEqual([after.wins, after.kills, after.matches], [1, 5, 1])
+  assert.ok(after.level >= 2)
 
   const full = `Ben#${ben.profile.tag}`
   assert.match(accounts.addFriend(ann.profile.id, 'Ben').message, /number/)
@@ -123,7 +124,7 @@ test('the leaderboard puts the highest rank first and says where you are', () =>
   const ids = ['Ann', 'Ben', 'Cat', 'Dan'].map((name) => accounts.signIn(null, name, 'kite').profile.id)
   const won = { solo: false, won: true, place: 1, kills: 0 }
   assert.deepEqual(accounts.leaderboard(ids[0]), { leaders: [], you: null })
-  for (const id of ids.slice(0, 3)) accounts.record(id, id === ids[2], 1)
+  for (const id of ids.slice(0, 3)) accounts.record(id, tally({ wins: Number(id === ids[2]), kills: 1 }))
   accounts.rate(ids[1], won)
   const { leaders, you } = accounts.leaderboard(ids[0], 2)
   // Cat has as many points as Ann, but has won a match

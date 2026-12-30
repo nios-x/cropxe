@@ -2,7 +2,9 @@ import * as THREE from 'three'
 import { agents, createAgentMaterial, type Agent } from './agents'
 import type { GunModel } from './gunModel'
 import { settings } from './settings'
+import { shared } from './shaders'
 import { MELEE } from './shared/weapons'
+import { DANCE_TIME } from './shared/sayings'
 import type { PlayerState } from './shared/protocol'
 import { HANG } from './shared/ziplines'
 import { SKINS, type SkinId } from './shared/skins'
@@ -33,6 +35,20 @@ const shadowMaterial = new THREE.ShaderMaterial({
   fragmentShader: 'varying vec2 vUv; void main() { gl_FragColor = vec4(0.0, 0.0, 0.02, 0.5 * smoothstep(0.5, 0.1, length(vUv - 0.5))); }',
 })
 
+const createGhost = (strength: number) => new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  uniforms: { uTime: shared.uTime },
+  vertexShader: 'varying vec3 vNormal, vView; varying float vUp; void main() { vec4 at = modelViewMatrix * vec4(position, 1.0); vNormal = normalMatrix * normal; vView = -at.xyz; vUp = position.y; gl_Position = projectionMatrix * at; }',
+  fragmentShader: `uniform float uTime; varying vec3 vNormal, vView; varying float vUp; void main() {
+    float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 2.0);
+    gl_FragColor = vec4(0.55, 0.5, 1.0, rim * (0.6 + 0.4 * sin(vUp * 24.0 + uTime * 8.0)) * ${strength.toFixed(2)});
+  }`,
+})
+const ghost = createGhost(0.16)
+const friendlyGhost = createGhost(0.8)
+
 const materials = new Map<string, THREE.Material>()
 function bodyMaterial(friend: boolean | null) {
   const simple = settings.get().graphics === 'low'
@@ -41,7 +57,6 @@ function bodyMaterial(friend: boolean | null) {
   return materials.get(key)!
 }
 
-/** Somebody standing around. */
 /** What you hang from on a zipline: a wheel on the cable, and a strap down to your shoulders. */
 function createStrap() {
   const top = STAND + HANG
@@ -58,7 +73,7 @@ function createStrap() {
   return strap.add(wheel)
 }
 
-export const AT_EASE = { id: 0, height: STAND, weapon: 0, health: null, beaming: false, reloading: false, dropping: false, parachute: false, zipping: false }
+export const AT_EASE = { id: 0, height: STAND, weapon: 0, health: null, beaming: false, reloading: false, dropping: false, parachute: false, zipping: false, cloaked: false }
 
 type Leg = { thigh: THREE.Mesh; shin: THREE.Mesh; side: number }
 
@@ -99,13 +114,18 @@ export class Character {
   private swinging = Infinity
   private stab = false
   private side = 1
+  private material: THREE.Material
+  private cloaked = false
+  private label: THREE.Object3D | null = null
+  /** Seconds of dancing left. */
+  private dancing = 0
 
   /** `friend` is null where there are no teams, such as in the lobby. */
   constructor(name: string, skin: SkinId, friend: boolean | null, guns: GunModel[]) {
     this.friend = friend === true
     this.skin = skin
     this.guns = guns
-    const material = bodyMaterial(friend)
+    const material = (this.material = bodyMaterial(friend))
     const add = (part: keyof Agent, parent: THREE.Object3D) => {
       const mesh = new THREE.Mesh(agents.far![skin][part], material)
       mesh.receiveShadow = true
@@ -123,7 +143,7 @@ export class Character {
     ]
     this.root.add(this.arms, this.shadow)
     this.root.rotation.order = 'YXZ'
-    if (friend && name) this.root.add(createLabel(name))
+    if (friend && name) this.root.add((this.label = createLabel(name)))
   }
 
   /** Height of the ground below someone, only measured again once they have moved. */
@@ -147,6 +167,10 @@ export class Character {
     this.side *= -1
   }
 
+  dance() {
+    this.dancing = DANCE_TIME / 1000
+  }
+
   private hold(weapon: number) {
     const next = this.guns[weapon] ? (this.copies[weapon] ??= this.copyGun(weapon)) : null
     if (next === this.held) return
@@ -163,10 +187,11 @@ export class Character {
   }
 
   /** `floor` is the height of the ground below, `distance` how far away the viewer is. */
-  update({ x, y, z, height, yaw, pitch, weapon, reloading, dropping, parachute, zipping }: PlayerState, floor: number, delta: number, distance = Infinity) {
+  update({ x, y, z, height, yaw, pitch, weapon, reloading, dropping, parachute, zipping, cloaked }: PlayerState, floor: number, delta: number, distance = Infinity) {
     const { root, arms, last, velocity } = this
     const { head, torso, flow } = this.parts
     this.show(distance)
+    this.fade(cloaked)
     const eye = new THREE.Vector3(x, y, z)
     const feet = y - height
     if (!this.fresh && delta > 0) {
@@ -215,6 +240,19 @@ export class Character {
       if (this.stab) arms.position.addScaledVector(new THREE.Vector3(0, Math.sin(pitch), -Math.cos(pitch)), out * 0.32)
       else arms.rotation.y += this.side * out * Math.cos(Math.PI * t * 0.9) * 1.5
     }
+    // Two steps to every beat, arms in the air, and a turn in the middle
+    if (this.speed > 1.5 || !grounded || crouch > 0.3) this.dancing = 0
+    this.dancing = Math.max(0, this.dancing - delta)
+    const party = Math.min(1, this.dancing * 3)
+    const beat = this.time * 8
+    if (party > 0) {
+      const turn = THREE.MathUtils.smoothstep(this.dancing, 0.9, 1.7) * Math.PI * 2
+      root.rotation.y += (Math.sin(beat / 2) * 0.45 + turn) * party
+      root.position.y += Math.abs(Math.sin(beat)) * 0.1 * party
+      torso!.rotation.z = head!.rotation.z = Math.sin(beat / 2) * 0.13 * party
+      arms.rotation.x += (0.95 + Math.sin(beat) * 0.3) * party
+      arms.rotation.z += Math.sin(beat / 2) * 0.5 * party
+    } else torso!.rotation.z = head!.rotation.z = 0
     this.hold(weapon)
     if (flow) {
       // Cloaks hang down, and stream out behind when running or falling
@@ -241,6 +279,10 @@ export class Character {
         foot.z += reach * forward
         foot.y = Math.max(0, Math.sin(turn)) * STEP.lift * gait
       }
+      if (party > 0) {
+        foot.x += side * 0.1 * party
+        foot.y += Math.max(0, Math.sin(beat / 2 + (side > 0 ? Math.PI : 0))) * 0.26 * party
+      }
       this.placeLeg(leg, new THREE.Vector3(side * 0.095, hip.y, hip.z), foot)
     }
 
@@ -258,7 +300,8 @@ export class Character {
       this.canopy.rotation.set(Math.sin(this.time * 1.3) * 0.05, 0, Math.cos(this.time * 1.1) * 0.05)
     }
 
-    this.shadow.visible = feet - floor < 6
+    this.shadow.visible = feet - floor < 6 && !cloaked
+    if (this.held) this.held.visible = !cloaked
     this.shadow.position.y = floor - feet + 0.04
     root.updateMatrixWorld(true)
     if (this.held) this.muzzle.copy(this.guns[weapon].muzzle).applyMatrix4(this.held.matrixWorld)
@@ -287,6 +330,17 @@ export class Character {
     aim(shin, knee, end)
   }
 
+  /** Only a shimmer in the air is left of someone with a cloak. */
+  private fade(cloaked: boolean) {
+    if (cloaked === this.cloaked) return
+    this.cloaked = cloaked
+    for (const mesh of Object.values(this.parts)) {
+      mesh.material = cloaked ? (this.friend ? friendlyGhost : ghost) : this.material
+      mesh.castShadow = false
+    }
+    if (this.label) this.label.visible = !cloaked || this.friend
+  }
+
   private show(distance: number) {
     const { graphics } = settings.get()
     const near = distance < (this.detail === 'near' ? NEAR + 2 : NEAR) && agents.near !== null && graphics !== 'low'
@@ -304,7 +358,7 @@ const lineMaterial = new THREE.LineBasicMaterial({ color: '#e8e4da' })
 const GORES = 12
 
 /** A round parachute in two colours, with its lines, above a player's shoulders. */
-function createCanopy(color: string) {
+export function createCanopy(color: string) {
   const dome = new THREE.SphereGeometry(2.5, GORES * 3, 8, 0, Math.PI * 2, 0, Math.PI * 0.4).toNonIndexed()
   const { position, uv } = dome.attributes
   const colors = new Float32Array(position.count * 3)

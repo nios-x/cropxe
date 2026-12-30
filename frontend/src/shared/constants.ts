@@ -1,6 +1,5 @@
 export const SEA_LEVEL = -1.1
 
-export const MAP_URL = '/battle_guy.glb'
 /** The map's main ground sits at y = -162.05 inside the file; lift it to y = 0. */
 export const MAP_POSITION: [number, number, number] = [0, 162.05, 0]
 export const PRACTICE_SPAWN: [number, number, number] = [0, 2.1, 8]

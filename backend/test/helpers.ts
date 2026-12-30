@@ -1,5 +1,6 @@
 import { CollisionWorld } from '../../frontend/src/shared/collisionWorld.ts'
 import { TICK } from '../../frontend/src/shared/constants.ts'
+import type { Tally } from '../../frontend/src/shared/challenges.ts'
 import type { ModeId } from '../../frontend/src/shared/modes.ts'
 import { decodeSnapshot, type ServerMessage } from '../../frontend/src/shared/protocol.ts'
 import { loadMap } from '../src/map.ts'
@@ -31,6 +32,8 @@ export class FakePeer implements Peer {
     return this.messages.filter((m): m is Extract<ServerMessage, { t: T }> => m.t === type)
   }
 }
+
+export const tally = (some: Partial<Tally>): Tally => ({ matches: 1, wins: 0, kills: 0, headshots: 0, damage: 0, pads: 0, barrels: 0, ...some })
 
 export class Match {
   now = 1000

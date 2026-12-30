@@ -1,15 +1,18 @@
 import { THREE, type Octree } from '../../frontend/src/shared/three.ts'
 import { CollisionWorld } from '../../frontend/src/shared/collisionWorld.ts'
 import { DROP_HEIGHT, HEADSHOT, MAX_HEALTH, ORB_SPLASH_RADIUS, TICK, WALLS_PER_PLAYER, WALL_HEALTH } from '../../frontend/src/shared/constants.ts'
-import { ARMOUR, MAX_ARMOUR, MAX_WALLS, MEDKIT, MEDKIT_HEALTH, WALLS_IN_PACK, hasGun, type LootItem } from '../../frontend/src/shared/loot.ts'
+import { BARREL, BARRELS, barrelCenter, barrelSolid, blastDamage } from '../../frontend/src/shared/barrels.ts'
+import { ARMOUR, MAX_ARMOUR, MAX_WALLS, MEDKIT, MEDKIT_HEALTH, WALLS_IN_PACK, WALL_PACK, hasGun, type LootItem } from '../../frontend/src/shared/loot.ts'
 import { MODES, type Mode, type ModeId } from '../../frontend/src/shared/modes.ts'
 import { BUTTON, aimDirection, allowedButtons, hitPlayer, shotRandom, spreadDirection, stepMovement, type Input } from '../../frontend/src/shared/player.ts'
 import { encodeSnapshot, type PlayerInfo, type Standing, type ServerMessage } from '../../frontend/src/shared/protocol.ts'
+import { POWERS, REPAIR, REVEAL_RADIUS, SHIELD, SHOCKWAVE } from '../../frontend/src/shared/powers.ts'
+import { DANCE, SAYINGS } from '../../frontend/src/shared/sayings.ts'
 import { SKIN_IDS, type SkinId } from '../../frontend/src/shared/skins.ts'
 import { ORB_RADIUS, SHOT_RANGE, launchOrb, stepOrb, traceShot, type Hit, type Orb } from '../../frontend/src/shared/trace.ts'
 import { buildWallSolid, findWallPlace } from '../../frontend/src/shared/wallShape.ts'
 import { isStab } from '../../frontend/src/shared/weaponControl.ts'
-import { BACKSTAB, HELD, MELEE, WEAPONS } from '../../frontend/src/shared/weapons.ts'
+import { BACKSTAB, EXPLOSION, HELD, MELEE, SHOCK, WEAPONS } from '../../frontend/src/shared/weapons.ts'
 import { zoneAt, type Zone } from '../../frontend/src/shared/zone.ts'
 import { pickArena } from './arena.ts'
 import { Bot } from './bot.ts'
@@ -28,6 +31,9 @@ const HEAL_DELAY = 8000
 const HEAL_RATE = 6
 const PICKUP_REACH = 1.6
 const DOWN = new THREE.Vector3(0, -1, 0)
+const SUPPLY = { first: 25_000, every: 45_000, falls: 9000, most: 4 }
+const BETWEEN_MARKS = 400
+const BETWEEN_SAYINGS = 1500
 /** Directions a knife reaches in, relative to where you look: to the side and up, in radians. */
 const SWEEP = [[0, 0], [0.16, 0], [-0.16, 0], [0.32, 0], [-0.32, 0], [0, 0.2], [0, -0.25]]
 const BOT_NAMES = [
@@ -35,7 +41,8 @@ const BOT_NAMES = [
   'Blitz', 'Sable', 'Comet', 'Drift', 'Fable', 'Gizmo', 'Halo', 'Jinx', 'Lynx', 'Zephyr',
 ]
 
-type Wall = { id: number; owner: Player; solid: Octree; health: number }
+type Wall = { id: number; at: THREE.Vector3; owner: Player; solid: Octree; health: number }
+type Barrel = { id: number; solid: Octree; health: number; /** When it goes off, and because of whom. */ fuse: number; by: Player | null }
 type Bolt = { owner: Player; from: THREE.Vector3; direction: THREE.Vector3; wall: Hit; travelled: number; speed: number; damage: number; weapon: number; lag: number }
 type FlyingOrb = { owner: Player; orb: Orb; damage: number; weapon: number; lag: number }
 type Damage = { from: Player; target: Player; amount: number; head: boolean; weapon: number }
@@ -63,6 +70,10 @@ export class Room {
   private phaseEnds = 0
   private zonePhase = 0
   private walls: Wall[] = []
+  private barrels: Barrel[] = []
+  private supplies: { at: number; x: number; y: number; z: number }[] = []
+  private nextSupply = Infinity
+  private suppliesLeft = 0
   private nextWallId = 1
   private nextLootId = 1
   private bolts: Bolt[] = []
@@ -146,9 +157,13 @@ export class Room {
     }
     this.moveBolts()
     this.moveOrbs()
+    this.explodeBarrels()
     if (this.phase === 'live') {
       this.updateZone()
-      if (this.mode.loot) this.pickUp()
+      if (this.mode.loot) {
+        this.dropSupplies()
+        this.pickUp()
+      }
       else this.heal()
     }
     this.settleDamage()
@@ -170,6 +185,12 @@ export class Room {
     this.bolts = []
     this.orbs = []
     this.pendingDamage = []
+    for (const { solid } of this.barrels) this.world.remove(solid)
+    this.barrels = BARRELS.map((_, id) => ({ id, solid: barrelSolid(id), health: BARREL.health, fuse: Infinity, by: null }))
+    for (const { solid } of this.barrels) this.world.add(solid)
+    this.supplies = []
+    this.suppliesLeft = SUPPLY.most
+    this.nextSupply = this.phaseEnds + SUPPLY.first
 
     const arena = pickArena(this.nav, this.mode, this.players.map(({ team }) => team))
     this.zonePhase = 0
@@ -219,6 +240,35 @@ export class Room {
     }
   }
 
+  /** Now and then a crate with good things comes down where the zone is heading. */
+  private dropSupplies() {
+    if (this.now >= this.nextSupply && this.suppliesLeft > 0) {
+      this.suppliesLeft--
+      this.nextSupply = this.now + SUPPLY.every
+      const { toX, toZ, toRadius } = this.zone
+      const cells = this.nav.cellsWithin(toX, toZ, Math.max(12, toRadius * 0.8))
+      const cell = cells[Math.floor(Math.random() * cells.length)]
+      if (cell !== undefined) {
+        const { x, z } = this.nav.center(cell)
+        const supply = { at: this.now + SUPPLY.falls, x, y: this.nav.floor(cell), z }
+        this.supplies.push(supply)
+        this.broadcast({ t: 'supply', x, y: supply.y, z, landsAt: supply.at })
+      }
+    }
+    for (const { at, x, y, z } of this.supplies) {
+      if (at > this.now) continue
+      const guns = [...WEAPONS.keys()].toSorted(() => Math.random() - 0.5).slice(0, 2)
+      const kinds = [...guns, ARMOUR, ARMOUR, MEDKIT, MEDKIT, WALL_PACK]
+      this.addLoot(kinds.map((kind, i) => {
+        const angle = (i / kinds.length) * Math.PI * 2
+        const [itemX, itemZ] = [x + Math.cos(angle) * 1.5, z + Math.sin(angle) * 1.5]
+        const floor = this.world.rayIntersect(new THREE.Ray(new THREE.Vector3(itemX, y + 1.2, itemZ), DOWN))?.position.y ?? y
+        return { kind, x: itemX, y: Math.abs(floor - y) < 1 ? floor : y, z: itemZ }
+      }))
+    }
+    this.supplies = this.supplies.filter(({ at }) => at > this.now)
+  }
+
   /** Leaves everything someone carried where they fell. */
   private dropLoot({ eye, guns }: Player) {
     const floor = this.world.rayIntersect(new THREE.Ray(eye.clone(), DOWN))?.position.y
@@ -237,7 +287,10 @@ export class Room {
     const weapon = hasGun(player.guns, received.weapon) ? received.weapon : MELEE
     const input = { ...received, buttons, weapon }
     player.input = input
+    const { launched } = player.body
     stepMovement(player.body, input)
+    if (!launched && player.body.launched) player.pads++
+    if (player.body.activated) this.usePower(player)
     player.body.getEye(player.eye)
     if (player.control.step(input.buttons, input.weapon)) this.fire(player, input)
     player.arcTimer--
@@ -253,6 +306,35 @@ export class Room {
     if (input.buttons & BUTTON.wall && player.walls > 0 && player.wallCooldown <= 0) this.raiseWall(player, input.yaw)
   }
 
+  /** Moving faster and further is up to the body; the rest happens here. */
+  private usePower(player: Player) {
+    const { power } = player.body
+    this.broadcast({ t: 'power', by: player.id }, player)
+    if (power === 'shield') player.armour = Math.min(player.armour + SHIELD, this.mode.loot ? MAX_ARMOUR + SHIELD : SHIELD)
+    if (power === 'repair') player.health = Math.min(MAX_HEALTH, player.health + REPAIR)
+    if (power === 'reveal') {
+      const ids = this.players.filter((other) => other.alive && this.isEnemy(player, other) && other.eye.distanceTo(player.eye) < REVEAL_RADIUS).map(({ id }) => id)
+      for (const mate of this.players) if (mate.team === player.team && !mate.gone) mate.peer?.send({ t: 'reveal', ids, time: POWERS.reveal.time * 1000 })
+    }
+    if (power !== 'shockwave') return
+    const center = player.eye.clone().setY(player.eye.y - 0.8)
+    this.blast(player, center, SHOCKWAVE.radius, (distance) => SHOCKWAVE.damage * (1 - (distance / SHOCKWAVE.radius) * 0.5), SHOCK)
+  }
+
+  /** Hurts everyone around a point who isn't behind something, and whatever can break. */
+  private blast(by: Player | null, center: THREE.Vector3, radius: number, damageAt: (distance: number) => number, weapon: number) {
+    for (const target of this.players) {
+      if (!by || !target.alive || !this.isEnemy(by, target)) continue
+      const toward = target.eye.clone().setY(target.eye.y - target.body.eyeHeight / 2).sub(center)
+      const distance = toward.length()
+      if (distance >= radius || traceShot(this.world, center, toward.normalize(), distance).normal) continue
+      this.hurt(by, target, damageAt(distance), false, weapon)
+    }
+    for (const wall of [...this.walls]) if (wall.at.distanceTo(center) < radius) this.damageWall(wall, WALL_HEALTH)
+    // Sets off barrels a moment later
+    if (this.phase === 'live') for (const barrel of this.barrels) if (barrelCenter(barrel.id).distanceTo(center) < radius) this.damageBarrel(barrel, BARREL.damage, by, BARREL.fuse)
+  }
+
   private raiseWall(owner: Player, yaw: number) {
     const place = findWallPlace(this.world, owner.eye, yaw)
     if (!place) return
@@ -260,7 +342,7 @@ export class Room {
     owner.wallCooldown = WALL_COOLDOWN
     const mine = this.walls.filter((wall) => wall.owner === owner)
     if (mine.length >= WALLS_PER_PLAYER) this.damageWall(mine[0], Infinity)
-    const wall: Wall = { id: this.nextWallId++, owner, solid: buildWallSolid(place), health: WALL_HEALTH }
+    const wall: Wall = { id: this.nextWallId++, at: new THREE.Vector3(place.x, place.y + 1, place.z), owner, solid: buildWallSolid(place), health: WALL_HEALTH }
     this.walls.push(wall)
     this.world.add(wall.solid)
     this.broadcast({ t: 'wall', id: wall.id, owner: owner.id, ...place })
@@ -276,9 +358,46 @@ export class Room {
     this.broadcast({ t: 'wallHealth', id: wall.id, health: wall.health })
   }
 
-  private strikeWall({ solid }: Hit, damage: number) {
-    const wall = solid && this.walls.find((candidate) => candidate.solid === solid)
-    if (wall) this.damageWall(wall, damage)
+  /** A shot has landed on something solid. */
+  private strike({ solid }: Hit, damage: number, by: Player) {
+    if (!solid) return
+    const wall = this.walls.find((candidate) => candidate.solid === solid)
+    if (wall) return this.damageWall(wall, damage)
+    const barrel = this.barrels.find((candidate) => candidate.solid === solid)
+    if (barrel && this.phase === 'live') this.damageBarrel(barrel, damage, by, 0)
+  }
+
+  private damageBarrel(barrel: Barrel, damage: number, by: Player | null, fuse: number) {
+    if (barrel.health <= 0) return
+    barrel.health -= damage
+    if (barrel.health > 0) return
+    barrel.fuse = this.now + fuse
+    barrel.by = by
+  }
+
+  private explodeBarrels() {
+    for (const { id, solid, by } of this.barrels.filter(({ fuse }) => fuse <= this.now)) {
+      this.barrels = this.barrels.filter((barrel) => barrel.id !== id)
+      this.world.remove(solid)
+      this.broadcast({ t: 'barrel', id })
+      if (by) by.barrels++
+      this.blast(by, barrelCenter(id), BARREL.blast, blastDamage, EXPLOSION)
+    }
+  }
+
+  /** Points something out to the player's own team. */
+  mark(peer: Peer, x: number, y: number, z: number, enemy: boolean) {
+    const player = this.players.find((candidate) => candidate.peer === peer)
+    if (!player || this.now - player.lastMark < BETWEEN_MARKS || ![x, y, z].every((value) => Math.abs(value) < 400)) return
+    player.lastMark = this.now
+    for (const mate of this.players) if (mate.team === player.team && !mate.gone) mate.peer?.send({ t: 'mark', by: player.id, x, y, z, enemy })
+  }
+
+  say(peer: Peer, saying: number) {
+    const player = this.players.find((candidate) => candidate.peer === peer)
+    if (!player || !(saying in SAYINGS) || this.now - player.lastSaying < BETWEEN_SAYINGS || (saying === DANCE && !player.alive)) return
+    player.lastSaying = this.now
+    this.broadcast({ t: 'say', by: player.id, saying })
   }
 
   private fire(player: Player, { seq, buttons, yaw, pitch, weapon }: Input) {
@@ -310,7 +429,7 @@ export class Room {
       const wall = traceShot(this.world, eye, aim, fire.kind === 'arc' ? fire.range : SHOT_RANGE)
       const hit = this.findTarget(player, eye, aim, wall.distance, lag)
       if (hit) this.hurt(player, hit.target, damage * (hit.head ? HEADSHOT : 1), hit.head, weapon)
-      else this.strikeWall(wall, damage)
+      else this.strike(wall, damage, player)
     }
   }
 
@@ -324,7 +443,7 @@ export class Room {
       const hit = this.findTarget(player, eye, direction, wall.distance, lag)
       if (hit && (!nearest || hit.distance < nearest.distance)) nearest = hit
     }
-    if (!nearest) return this.strikeWall(traceShot(this.world, eye, aim, range), damage)
+    if (!nearest) return this.strike(traceShot(this.world, eye, aim, range), damage, player)
     const { target } = nearest
     // From behind: they look the same way as the blade goes
     const behind = Math.cos(target.input.yaw - yaw) > 0.5
@@ -357,7 +476,7 @@ export class Room {
       }
       bolt.travelled += step
       if (bolt.travelled < wall.distance - 1e-6) return true
-      this.strikeWall(wall, damage)
+      this.strike(wall, damage, owner)
       return false
     })
   }
@@ -375,7 +494,7 @@ export class Room {
       const contact = stepOrb(this.world, orb, TICK)
       if (contact === 'gone') return false
       if (!contact) return true
-      this.strikeWall(contact, damage)
+      this.strike(contact, damage, owner)
       if (contact.burst) this.splash(owner, contact.point, damage, weapon, lag)
       return !contact.burst
     })
@@ -432,6 +551,7 @@ export class Room {
     victim.health = 0
     victim.beaming = false
     if (killer) killer.kills++
+    if (killer && head) killer.headshots++
     const alive = this.players.filter((player) => player.alive).length
     if (this.mode.loot) this.dropLoot(victim)
     this.broadcast({ t: 'kill', killer: killer?.id ?? null, victim: victim.id, weapon, head, alive })
@@ -502,6 +622,7 @@ export class Room {
     this.phase = 'break'
     this.phaseEnds = this.now + ROUND_BREAK
     this.broadcast({ t: 'roundEnd', winner, scores: this.scores })
+    for (const { id, bot, alive, team } of this.players) if (bot && alive && team === winner) this.broadcast({ t: 'say', by: id, saying: DANCE })
   }
 
   /** A match is over early when only one team still has anyone in it. */
@@ -544,7 +665,7 @@ export class Room {
             .map(({ id, team, eye, body, input, health, beaming, control }) => ({
               id, x: eye.x, y: eye.y, z: eye.z, height: body.eyeHeight,
               yaw: input.yaw, pitch: input.pitch, weapon: input.weapon, beaming,
-              reloading: control.reloading > 0, dropping: body.dropping, parachute: body.parachute, zipping: body.zipping,
+              reloading: control.reloading > 0, dropping: body.dropping, parachute: body.parachute, zipping: body.zipping, cloaked: body.cloaked,
               health: team === me.team ? health : null,
             })),
         }),

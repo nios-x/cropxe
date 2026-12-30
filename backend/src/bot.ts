@@ -18,6 +18,8 @@ const TURN_RATE = 2 // radians per second
 const AIM_ERROR = 0.12
 const BURST = [0.25, 0.65] // seconds of shooting
 const REST = 1.3 // seconds between bursts
+const CLOAK_SIGHT = 4
+const POWER_CHANCE = 0.002 // per tick, while fighting
 const ATTACKERS = 2 // bots that go for the same player at once
 const ENOUGH_GUNS = 3
 const KNIFE_FIGHT = 5 // how close someone has to be to go for them with a knife
@@ -106,7 +108,7 @@ export class Bot {
       .filter((other) => other.alive && room.isEnemy(me, other))
       .map((other) => ({ other, distance: other.eye.distanceTo(me.eye) }))
       .filter(({ other, distance }) => {
-        if (distance > SIGHT) return false
+        if (distance > SIGHT || (other.body.cloaked && distance > CLOAK_SIGHT)) return false
         const angle = Math.atan2(me.eye.x - other.eye.x, me.eye.z - other.eye.z)
         if (distance > HEARING && other !== this.target && Math.abs(wrap(angle - this.yaw)) > FIELD_OF_VIEW) return false
         return room.players.filter(({ bot, alive }) => alive && bot && bot !== this && bot.target === other).length < ATTACKERS
@@ -150,6 +152,7 @@ export class Bot {
     const offBy = this.turn(yaw, pitch)
 
     let buttons = distance > 25 ? BUTTON.aim : 0
+    if (Math.random() < POWER_CHANCE && (me.body.power !== 'repair' || me.health < 60)) buttons |= BUTTON.power
     const reaches = fire.kind !== 'melee' || distance < fire.range
     this.burst -= TICK
     if (this.burst < -REST) this.burst = between(BURST[0], BURST[1])

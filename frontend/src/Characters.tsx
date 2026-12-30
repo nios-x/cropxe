@@ -8,10 +8,13 @@ import type { LocalPlayer } from './localPlayer'
 import { LITE_FOG } from './lite'
 import { online } from './online'
 import { settings } from './settings'
-import { viewYaw } from './view'
+import { shake, viewYaw } from './view'
 import { drawArc, drawShot } from './shots'
 import type { CollisionWorld } from './shared/collisionWorld'
 import { hitPlayer, type Stance } from './shared/player'
+import { POWER_OF } from './shared/powers'
+import { SKINS, type SkinId } from './shared/skins'
+import { DANCE } from './shared/sayings'
 import type { PlayerState } from './shared/protocol'
 import { MELEE } from './shared/weapons'
 import { game } from './store'
@@ -38,10 +41,10 @@ export function Characters({ fx, world, local, guns }: Props) {
       const { players } = game.get()
       return players[a]?.team !== players[b]?.team
     }
-    fx.findPlayer = (shooter, from, direction, range) => {
+    fx.findPlayer = (shooter, from, direction, range, aiming) => {
       const { you, dead, screen } = game.get()
       if (screen !== 'match') return null
-      const targets: (Stance & { id: number })[] = crowd.seen.filter(({ id }) => isEnemy(shooter, id))
+      const targets: (Stance & { id: number })[] = crowd.seen.filter(({ id, cloaked }) => isEnemy(shooter, id) && !(aiming && cloaked))
       if (shooter !== you && !dead && isEnemy(shooter, you)) {
         const eye = local.body.getEye(new THREE.Vector3())
         targets.push({ id: you, x: eye.x, y: eye.y, z: eye.z, height: local.body.eyeHeight })
@@ -66,6 +69,11 @@ export function Characters({ fx, world, local, guns }: Props) {
         drawShot(fx, { shooter, input: { seq, weapon, yaw, pitch, buttons: 0 }, ads, eye }, muzzle, eye)
         if (weapon === MELEE) body?.swing(ads > 0)
         else fx.flash(muzzle, 0.3, guns[weapon].color)
+      } else if (message.t === 'power') {
+        const body = crowd.byId.get(message.by)
+        if (body?.root.parent) usePower(fx, body.center, body.skin, true)
+      } else if (message.t === 'say') {
+        if (message.saying === DANCE) crowd.byId.get(message.by)?.dance()
       } else if (message.t === 'kill') {
         const body = crowd.byId.get(message.victim)
         if (message.victim === game.get().you) audio.death()
@@ -79,6 +87,11 @@ export function Characters({ fx, world, local, guns }: Props) {
 
   useFrame(({ camera }, delta) => {
     const { screen, players, you, dead } = game.get()
+    if (local.powered) {
+      local.powered = false
+      const skin = players[you]?.skin ?? online.look.skin
+      usePower(fx, local.seen.clone().setY(local.seen.y - 1), skin, false)
+    }
     crowd.seen = screen === 'match' ? online.playersAt(online.viewTime) : []
     for (const { root } of crowd.byId.values()) root.visible = false
     crowd.toView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
@@ -94,6 +107,7 @@ export function Characters({ fx, world, local, guns }: Props) {
         const { name, team, skin } = players[player.id]
         body = new Character(player.id === you ? '' : name, skin, team === players[you].team, guns)
         crowd.byId.set(player.id, body)
+        if (player.id === you && game.get().dancing) body.dance()
       }
       const eye = new THREE.Vector3(player.x, player.y, player.z)
       const distance = camera.position.distanceTo(eye)
@@ -122,11 +136,18 @@ export function Characters({ fx, world, local, guns }: Props) {
   return <primitive object={crowd.group} />
 }
 
+function usePower(fx: WeaponFx, at: THREE.Vector3, skin: SkinId, other: boolean) {
+  const power = POWER_OF[skin]
+  fx.power(at, new THREE.Color(SKINS[skin].color), power === 'shockwave' ? 11 : 3)
+  if (power === 'shockwave' && !other) shake.power = 0.6
+  audio.power(power, other ? at : undefined)
+}
+
 /** You, as others see you. Only drawn while the camera is behind you. */
 function yourself(id: number, { seen, body, control }: LocalPlayer): PlayerState {
   const { x, y, z } = seen
   return {
     id, x, y, z, height: body.eyeHeight, yaw: viewYaw(), pitch: 0, health: null, weapon: control.weapon,
-    beaming: false, reloading: false, dropping: body.dropping, parachute: body.parachute, zipping: body.zipping,
+    beaming: false, reloading: false, dropping: body.dropping, parachute: body.parachute, zipping: body.zipping, cloaked: body.cloaked,
   }
 }

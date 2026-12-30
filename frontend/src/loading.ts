@@ -1,15 +1,14 @@
 import { useSyncExternalStore } from 'react'
 
-/** Size of the map, the guns and the agents together. */
-const EXPECTED = 42_660_000
+/** Size of everything loadModels() loads, unpacked by the browser but not yet by us. */
+const EXPECTED = 8_440_000
 const received = new Map<string, number>()
 const listeners = new Set<() => void>()
 let share = 0
 
-/** Pass this to a loader to have its download counted. Files are told apart by their size. */
-export const countDownload = (name: string) => ({ loaded, total }: ProgressEvent) => {
-  const key = `${name} ${total}`
-  received.set(key, Math.max(loaded, received.get(key) ?? 0))
+/** Pass this to a loader to have its download counted. */
+export const countDownload = (name: string) => ({ loaded }: ProgressEvent) => {
+  received.set(name, Math.max(loaded, received.get(name) ?? 0))
   const sum = [...received.values()].reduce((a, b) => a + b, 0)
   share = Math.min(1, sum / EXPECTED)
   for (const listener of listeners) listener()

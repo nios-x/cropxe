@@ -8,13 +8,15 @@ import type { LocalPlayer } from './localPlayer'
 import { online } from './online'
 import type { CollisionWorld } from './shared/collisionWorld'
 import { TICK } from './shared/constants'
-import { BUTTON, allowedButtons, type Input } from './shared/player'
+import { BUTTON, allowedButtons, hitPlayer, type Input } from './shared/player'
+import { POWER_OF } from './shared/powers'
+import { traceShot } from './shared/trace'
 import { WEAPONS } from './shared/weapons'
 import { ziplineNear } from './shared/ziplines'
 import { zoneAt } from './shared/zone'
 import { game, isInGame } from './store'
 import { placeCamera } from './stage'
-import { setView } from './view'
+import { crosshair, setView, shake } from './view'
 
 const STEP_LENGTH = 2.3
 const PRACTICE_WALL_COOLDOWN = 0.5
@@ -48,10 +50,23 @@ export function Player({ local, walls, world }: Props) {
 
   useEffect(() => {
     let nextKey = 1
+    controls.onMark = () => {
+      const { screen, players, you, dead } = game.get()
+      if (screen !== 'match' || dead) return
+      const aim = camera.getWorldDirection(new THREE.Vector3())
+      const { point, distance, normal } = traceShot(world, camera.position, aim)
+      const enemy = crosshair.onEnemy && online.playersAt(online.viewTime).find((player) => {
+        const hit = players[player.id]?.team !== players[you]?.team && hitPlayer(camera.position, aim, player)
+        return hit && hit.distance < distance
+      })
+      if (enemy) online.mark(enemy, true)
+      else if (normal) online.mark(point, false)
+    }
     controls.onSpectate = () => game.set({ spectating: nextToWatch(game.get().spectating) })
     return online.listen((message) => {
       if (message.t === 'round') {
-        local.startRound(game.get().you)
+        const { you, players } = game.get()
+        local.startRound(you, POWER_OF[players[you].skin])
         camera.rotation.set(0, message.yaw, 0, 'YXZ')
       } else if (message.t === 'snapshot' && !game.get().dead) {
         local.reconcile(message.snapshot.ack, message.snapshot.body)
@@ -64,7 +79,7 @@ export function Player({ local, walls, world }: Props) {
         setTimeout(() => game.set({ hurts: game.get().hurts.filter((other) => other !== hurt) }), HURT_TIME)
       }
     })
-  }, [camera, local])
+  }, [camera, local, world])
 
   useFrame(({ camera, clock }, frameDelta) => {
     const s = state.current
@@ -75,7 +90,7 @@ export function Player({ local, walls, world }: Props) {
     if (screen !== s.screen) {
       s.screen = screen
       if (screen === 'practice') {
-        local.startPractice()
+        local.startPractice(POWER_OF[online.look.skin])
         camera.rotation.set(0, 0, 0, 'YXZ')
       }
       if (!isInGame(screen)) walls.clear()
@@ -96,11 +111,13 @@ export function Player({ local, walls, world }: Props) {
       for (s.late += delta; s.late >= TICK; s.late -= TICK) {
         const taken = controls.take()
         const buttons = allowedButtons(taken, frozen, local.body.dropping)
-        const { parachute } = local.body
+        const { parachute, launched } = local.body
+        if (taken !== 0 && game.get().dancing) game.set({ dancing: false })
         const wasGrounded = local.body.grounded
         inputs.push(local.tick(buttons, weapon, s.look.y, s.look.x))
 
         if (!parachute && local.body.parachute) audio.parachute()
+        if (!launched && local.body.launched) audio.launch()
         if (wasGrounded && !local.body.grounded && buttons & BUTTON.jump) audio.jump()
         if (!wasGrounded && local.body.grounded && s.airTime > 0.35) audio.land()
         s.airTime = local.body.grounded ? 0 : s.airTime + TICK
@@ -118,8 +135,9 @@ export function Player({ local, walls, world }: Props) {
       s.zipping = zipping
       audio.wind(dropping ? (parachute ? 0.35 : 1) : zipping ? 0.5 : 0)
 
-      // While falling you see yourself from behind
-      s.chase += (Number(dropping) - s.chase) * (1 - Math.exp(-(dropping ? 9 : 14) * delta))
+      // While falling or dancing you see yourself from behind
+      const { dancing } = game.get()
+      s.chase += ((dropping ? 1 : dancing ? 0.45 : 0) - s.chase) * (1 - Math.exp(-(dropping ? 9 : 14) * delta))
       if (s.chase < 0.02) s.chase = 0
       camera.position.copy(local.seen)
       if (s.chase > 0) {
@@ -128,11 +146,14 @@ export function Player({ local, walls, world }: Props) {
         camera.position.addScaledVector(back, Math.max(0, Math.min(7.5, room - 0.4)) * s.chase)
       }
 
+      shake.power *= Math.exp(-5 * delta)
+      if (shake.power > 0.01) camera.position.add(new THREE.Vector3().randomDirection().multiplyScalar(shake.power * 0.16))
+
       const { control } = local
       const reloading = control.reloading > 0
       if (reloading && !s.reloading) audio.reload(WEAPONS[control.weapon].reload)
       s.reloading = reloading
-      game.set({ ammo: control.ammo[control.weapon] ?? 0, reloading, drop: dropping ? (parachute ? 'parachute' : 'fall') : null, zip: zipping ? 'riding' : !dropping && !frozen && ziplineNear(local.seen) ? 'near' : null })
+      game.set({ ammo: control.ammo[control.weapon] ?? 0, reloading, powerRest: Math.ceil(local.body.resting), powerOn: local.body.powered, power: local.body.power, drop: dropping ? (parachute ? 'parachute' : 'fall') : null, zip: zipping ? 'riding' : !dropping && !frozen && ziplineNear(local.seen) ? 'near' : null })
 
       if (local.body.grounded) s.stride += Math.min(1, Math.hypot(local.seen.x - s.last.x, local.seen.z - s.last.z))
       if (s.stride > STEP_LENGTH) {

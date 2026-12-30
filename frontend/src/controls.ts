@@ -1,4 +1,6 @@
 import { audio } from './audio'
+import { online } from './online'
+import { SAYINGS } from './shared/sayings'
 import { isTouch, settings } from './settings'
 import { game, isInGame } from './store'
 import { BUTTON } from './shared/player'
@@ -40,6 +42,8 @@ class Controls {
   sensitivity = settings.get().sensitivity
   /** Called on a click while dead, to watch somebody else. */
   onSpectate: () => void = () => {}
+  /** Called to point out what is in the middle of the screen. */
+  onMark: () => void = () => {}
 
   take() {
     const { playing, dead } = game.get()
@@ -162,10 +166,16 @@ class Controls {
     return null
   }
 
+  /** Opens the list of things to say, or closes it. */
+  talk() {
+    const { screen, talking } = game.get()
+    game.set({ talking: screen === 'match' && !talking })
+  }
+
   private letGo() {
     this.keys.clear()
     this.mouse = this.tapped = this.stick = this.pad = 0
-    game.set({ board: false })
+    game.set({ board: false, talking: false })
   }
 
   /** Starts listening. Returns a function that stops again. */
@@ -189,6 +199,7 @@ class Controls {
       const { dead } = game.get()
       // Touch screens send these too
       if (!document.pointerLockElement) return
+      if (e.button === 1) return this.onMark()
       if (dead) return this.onSpectate()
       const button = e.button === 0 ? BUTTON.fire : e.button === 2 ? BUTTON.aim : 0
       this.mouse |= button
@@ -219,11 +230,15 @@ class Controls {
       if (e.code === 'KeyR') this.tapped |= BUTTON.reload
       if (e.code === 'KeyQ') this.tapped |= BUTTON.wall
       if (e.code === 'KeyM') audio.setVolume(audio.volume > 0 ? 0 : 0.7)
+      if (e.code === 'KeyC') this.tapped |= BUTTON.power
       if (e.code === 'KeyF') this.tapped |= BUTTON.use
       if (e.code === 'KeyY') this.inspecting = true
       if (e.code === 'KeyE') this.quickSlash()
-      if (e.code === 'KeyV' || e.code === 'Digit7') this.knife()
+      if (e.code === 'KeyV' || (e.code === 'Digit7' && !game.get().talking)) this.knife()
+      if (e.code === 'KeyZ') this.onMark()
+      if (e.code === 'KeyT') this.talk()
       const index = Number(/^Digit(\d)$/.exec(e.code)?.[1]) - 1
+      if (game.get().talking) return void (index in SAYINGS && online.say(index))
       if (index in WEAPONS && hasGun(game.get().guns, index)) game.set({ weapon: index })
     }, { signal })
     // keyup never arrives if the window loses focus, which is why blur releases everything

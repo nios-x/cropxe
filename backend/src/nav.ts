@@ -1,5 +1,7 @@
 import { Capsule, THREE } from '../../frontend/src/shared/three.ts'
 import type { CollisionWorld } from '../../frontend/src/shared/collisionWorld.ts'
+import { BARRELS } from '../../frontend/src/shared/barrels.ts'
+import { JUMP_PADS } from '../../frontend/src/shared/pads.ts'
 import { STOREY, buildingAt } from '../../frontend/src/shared/buildings.ts'
 import { SEA_LEVEL } from '../../frontend/src/shared/constants.ts'
 
@@ -18,6 +20,9 @@ const DIRECTIONS = [
   [1, 0], [0, 1], [1, 1], [-1, 1],
   [-1, 0], [0, -1], [-1, -1], [1, -1],
 ]
+
+const isNear = (places: [number, number, number][], x: number, z: number, distance: number) =>
+  places.some(([px, , pz]) => Math.hypot(px - x, pz - z) < distance)
 
 /**
  * A grid of the places players can walk. Used to pick spawn points and to steer bots. Buildings
@@ -53,6 +58,8 @@ export class Nav {
     for (let column = 0; column < COLUMNS; column++) {
       const { x, z } = this.center(column)
       const building = buildingAt(x, z)
+      // Nobody begins on a jump pad or in a barrel, and bots walk around them
+      if (isNear(JUMP_PADS, x, z, 2.1) || isNear(BARRELS, x, z, 1)) continue
       if (!building) {
         const ground = floorBelow(x, SKY, z)
         if (ground <= HIGHEST && ground >= SEA_LEVEL - 0.4 && fits(x, ground, z)) this.height[column] = ground

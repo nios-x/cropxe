@@ -7,6 +7,8 @@ import type { Player } from './player.ts'
 
 /** Milliseconds the first player waits before bots take the empty places. */
 const DEFAULT_WAIT = 12_000
+/** The same, if there is nobody else around who could join. */
+const WAIT_ALONE = 4000
 const STATUS_EVERY = 1000
 
 /** People who queue together. `sides` says who is with whom, where a mode has two teams. */
@@ -23,6 +25,8 @@ export class Matchmaker {
   onFinish: (room: Room) => void = () => {}
   /** Called when someone walks out of a match that isn't over. */
   onAbandon: (room: Room, player: Player) => void = () => {}
+  /** How many people are connected, playing or not. */
+  countPeople: () => number = () => Infinity
   private queues = new Set<Queue>()
   private map: Octree
   private nav: Nav
@@ -84,7 +88,7 @@ export class Matchmaker {
 
   tick(now: number) {
     for (const queue of this.queues) {
-      if (now - queue.since >= this.wait) this.start(queue, now)
+      if (now - queue.since >= this.waitFor(queue)) this.start(queue, now)
       else if (now - queue.lastStatus >= STATUS_EVERY) this.sendStatus(queue, now)
     }
     for (const room of this.rooms) {
@@ -94,6 +98,10 @@ export class Matchmaker {
       if (room.results) this.onFinish(room)
       this.onChange(room.players.flatMap(({ peer }) => peer ?? []))
     }
+  }
+
+  private waitFor(queue: Queue) {
+    return this.countPeople() <= peersIn(queue).length ? Math.min(WAIT_ALONE, this.wait) : this.wait
   }
 
   private start(queue: Queue, now: number) {
@@ -107,7 +115,7 @@ export class Matchmaker {
 
   private sendStatus(queue: Queue, now: number) {
     queue.lastStatus = now
-    const startsIn = Math.max(0, Math.ceil((queue.since + this.wait - now) / 1000))
+    const startsIn = Math.max(0, Math.ceil((queue.since + this.waitFor(queue) - now) / 1000))
     const { mode } = queue
     const peers = peersIn(queue)
     for (const peer of peers) {

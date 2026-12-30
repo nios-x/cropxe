@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { CollisionWorld } from './shared/collisionWorld'
 import { PRACTICE_SPAWN, TICK } from './shared/constants'
 import { stepMovement, type Input } from './shared/player'
+import type { PowerId } from './shared/powers'
 import { PlayerBody } from './shared/playerPhysics'
 import { WeaponControl, isStab } from './shared/weaponControl'
 import { MELEE } from './shared/weapons'
@@ -19,6 +20,8 @@ const SNAP_DISTANCE = 3
 export class LocalPlayer {
   readonly body: PlayerBody
   control = new WeaponControl()
+  /** The power was used since the last frame. */
+  powered = false
   /** Shots fired since the last frame. */
   shots: Shot[] = []
   id = 0
@@ -38,7 +41,8 @@ export class LocalPlayer {
     this.jumpTo(this.body.getEye(new THREE.Vector3()))
   }
 
-  startPractice() {
+  startPractice(power: PowerId) {
+    this.body.power = power
     this.body.teleport(new THREE.Vector3(...PRACTICE_SPAWN))
     this.jumpTo(this.body.getEye(new THREE.Vector3()))
     this.reset()
@@ -46,7 +50,8 @@ export class LocalPlayer {
     this.waiting = false
   }
 
-  startRound(id: number) {
+  startRound(id: number, power: PowerId) {
+    this.body.power = power
     this.reset()
     this.id = id
     this.waiting = true
@@ -57,6 +62,7 @@ export class LocalPlayer {
     const input = { seq: ++this.seq, buttons, weapon, yaw: Math.fround(yaw), pitch: Math.fround(pitch) }
     this.lastEye.copy(this.eye)
     stepMovement(this.body, input)
+    if (this.body.activated) this.powered = true
     this.body.getEye(this.eye)
     if (this.control.step(buttons, weapon)) {
       const ads = weapon === MELEE ? Number(isStab(buttons)) : this.control.ads
@@ -106,5 +112,6 @@ export class LocalPlayer {
     this.control = new WeaponControl()
     this.pending = []
     this.shots = []
+    this.powered = false
   }
 }

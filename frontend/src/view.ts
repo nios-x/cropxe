@@ -32,4 +32,7 @@ export const crosshair = {
   lens: 0,
 }
 
+/** How hard the ground shakes; fades by itself. */
+export const shake = { power: 0 }
+
 export const viewYaw = () => euler.setFromQuaternion(rotation).y

@@ -1,28 +1,24 @@
 import { use, useMemo } from 'react'
-import { useLoader, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { buildGun, buildLiteGun } from './gunModel'
 import { HAND_SIZE } from './hands'
 import { buildKnife } from './knifeModel'
-import { LiteLoader, simplifierReady } from './lite'
-import { countDownload } from './loading'
+import { simplifierReady } from './lite'
+import type { Models } from './models'
 import { settings } from './settings'
 import { WEAPONS } from './shared/weapons'
 
-const URLS = WEAPONS.map((weapon) => weapon.url)
-
 /** All guns and the knife, twice: for your own hands, and for everybody else's. */
-export function useGuns() {
+export function useGuns(files: Models['guns']) {
   const gl = useThree((state) => state.gl)
   const low = settings.get().graphics === 'low'
-  const files = useLoader(low ? LiteLoader : GLTFLoader, URLS, undefined, countDownload('guns'))
   use(simplifierReady)
   return useMemo(() => {
     if (low) {
       const build = (inHand: boolean) => [
-        ...WEAPONS.map((weapon, i) => buildLiteGun(files[i].scene, weapon, inHand)),
+        ...WEAPONS.map((weapon) => buildLiteGun(files[weapon.url].scene, weapon, inHand)),
         buildKnife(null, inHand, inHand ? HAND_SIZE : 1),
       ]
       return { own: build(true), others: build(false) }
@@ -31,7 +27,7 @@ export function useGuns() {
     const envMap = generator.fromScene(new RoomEnvironment(), 0.04).texture
     generator.dispose()
     const build = (inHand: boolean) => [
-      ...WEAPONS.map((weapon, i) => buildGun(files[i].scene, weapon, envMap, inHand)),
+      ...WEAPONS.map((weapon) => buildGun(files[weapon.url].scene, weapon, envMap, inHand)),
       buildKnife(envMap, inHand, inHand ? HAND_SIZE : 1),
     ]
     return { own: build(true), others: build(false) }

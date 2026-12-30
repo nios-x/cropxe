@@ -3,6 +3,8 @@ import { Capsule } from 'three/examples/jsm/math/Capsule.js'
 import { Octree } from 'three/examples/jsm/math/Octree.js'
 import { buildingColliders } from './buildings.ts'
 import type { CollisionWorld } from './collisionWorld.ts'
+import { PAD_SPEED, onPad } from './pads.ts'
+import { DASH_SPEED, LEAP_SPEED, POWERS, SPRINT_PACE, type PowerId } from './powers.ts'
 import { HANG, STOP, ZIPLINES, ZIP_SPEED, ziplineColliders, ziplineNear } from './ziplines.ts'
 
 const EYE_HEIGHT = 2
@@ -141,6 +143,13 @@ export class PlayerBody {
   private drop = 0
   /** The zipline you are on, counted from 1; negative on the way back to where it begins. */
   private zip = 0
+  /** Seconds that the power still works, and until it can be used again. */
+  private boost = 0
+  private rest = 0
+  /** Which power this body has. */
+  power: PowerId = 'dash'
+  /** The power was used in the last update. */
+  activated = false
 
   /** `spawn` is the eye position to start from. */
   constructor(world: CollisionWorld, spawn: THREE.Vector3) {
@@ -156,6 +165,8 @@ export class PlayerBody {
     this.fallSpeed = 0
     this.drop = 0
     this.zip = 0
+    this.boost = 0
+    this.rest = 0
   }
 
   /** Starts falling from the sky. */
@@ -173,6 +184,29 @@ export class PlayerBody {
     return this.zip !== 0
   }
 
+  /** On the way up from a jump pad. */
+  get launched() {
+    return this.zip === 0 && this.fallSpeed < -LEAP_SPEED - 1
+  }
+
+  /** Seconds until the power can be used again. */
+  get resting() {
+    return this.rest
+  }
+
+  get powered() {
+    return this.boost > 0
+  }
+
+  get cloaked() {
+    return this.boost > 0 && this.power === 'cloak'
+  }
+
+  /** Whoever attacks can be seen again. */
+  uncloak() {
+    if (this.power === 'cloak') this.boost = 0
+  }
+
   get parachute() {
     return this.drop === 2
   }
@@ -180,10 +214,12 @@ export class PlayerBody {
   /** Everything needed to continue the simulation from this exact moment. */
   getState() {
     const { start, end } = this.capsule
-    return [start.x, start.y, start.z, end.y, this.fallSpeed, this.airTime, this.drop, this.zip]
+    return [start.x, start.y, start.z, end.y, this.fallSpeed, this.airTime, this.drop, this.zip, this.boost, this.rest]
   }
 
-  setState([x, y, z, top, fallSpeed, airTime, drop, zip]: number[]) {
+  setState([x, y, z, top, fallSpeed, airTime, drop, zip, boost, rest]: number[]) {
+    this.boost = boost
+    this.rest = rest
     this.zip = ZIPLINES[Math.abs(zip) - 1] ? zip : 0
     this.drop = drop
     this.capsule.start.set(x, y, z)
@@ -209,12 +245,26 @@ export class PlayerBody {
    * `direction` is a horizontal vector of length 0 or 1, `pace` how fast to walk. With `use` you
    * get on a zipline, in the direction you look (`yaw`).
    */
-  update(delta: number, direction: THREE.Vector3, jump: boolean, crouch = false, pace = 1, use = false, yaw = 0) {
+  update(delta: number, direction: THREE.Vector3, jump: boolean, crouch = false, pace = 1, use = false, yaw = 0, power = false) {
+    this.boost = Math.max(0, this.boost - delta)
+    this.rest = Math.max(0, this.rest - delta)
+    this.activated = power && this.rest === 0 && this.drop === 0 && this.zip === 0
+    if (this.activated) this.usePower()
+    if (this.power === 'dash' && this.boost > 0 && direction.lengthSq() === 0) direction = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw))
     if (use && this.zip === 0 && this.drop === 0) this.grab(yaw)
     else if ((use || jump) && this.zip !== 0 && this.airTime > LET_GO) this.letGo(jump)
     const time = Math.min(delta, 0.1)
     const steps = Math.ceil(time / MAX_STEP)
     for (let i = 0; i < steps; i++) this.step(time / steps, direction, jump, crouch, pace)
+  }
+
+  private usePower() {
+    const { time, rest } = POWERS[this.power]
+    this.boost = time
+    this.rest = rest
+    if (this.power !== 'leap') return
+    this.fallSpeed = -LEAP_SPEED
+    this.airTime = COYOTE_TIME
   }
 
   private grab(yaw: number) {
@@ -275,7 +325,13 @@ export class PlayerBody {
     }
 
     this.previous.copy(this.capsule.start)
-    const move = direction.clone().multiplyScalar((this.drop > 0 ? DROP[this.drop - 1].glide : crouch ? CROUCH_SPEED : WALK_SPEED * pace) * dt)
+    const dashing = this.power === 'dash' && this.boost > 0
+    if (dashing) this.fallSpeed = Math.min(this.fallSpeed, 0)
+    const speed = this.drop > 0 ? DROP[this.drop - 1].glide
+      : dashing ? DASH_SPEED
+      : crouch ? CROUCH_SPEED
+      : WALK_SPEED * pace * (this.power === 'sprint' && this.boost > 0 ? SPRINT_PACE : 1)
+    const move = direction.clone().multiplyScalar(speed * dt)
     move.y = -this.fallSpeed * dt
     this.capsule.translate(move)
 
@@ -307,6 +363,10 @@ export class PlayerBody {
       this.fallSpeed = 0
       this.airTime = 0
       this.drop = 0
+      if (onPad(start.x, start.y - RADIUS, start.z)) {
+        this.fallSpeed = -PAD_SPEED
+        this.airTime = COYOTE_TIME
+      }
     } else {
       this.airTime += dt
     }

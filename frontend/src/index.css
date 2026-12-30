@@ -48,6 +48,14 @@ input { caret-color: var(--color-sun); }
 .hit { animation: hit 0.12s ease-out; }
 .hit-kill { scale: 1.25; }
 
+@keyframes callout {
+  from { scale: 1.6; opacity: 0; }
+  12%, 80% { scale: 1; opacity: 1; }
+  to { opacity: 0; }
+}
+.callout { animation: callout 1.7s ease-out both; }
+.mark { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+
 @keyframes damage {
   from { scale: 1.45; }
 }
@@ -70,5 +78,5 @@ input { caret-color: var(--color-sun); }
 .pause { animation: pause 0.15s ease-out 0.12s both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hit, .pause, .damage { animation: none; }
+  .hit, .pause, .damage, .callout { animation: none; }
 }

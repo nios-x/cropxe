@@ -64,10 +64,11 @@ export class Social {
 
   /** Writes down how a match went. */
   record({ results, players, ranked, mode }: Room) {
-    for (const { peer, gone, team, kills, place } of players) {
+    for (const { peer, gone, team, kills, place, damage, headshots, pads, barrels } of players) {
       if (!peer?.account || gone) continue
       const won = team === results!.winner
-      this.accounts.record(peer.account, won, kills)
+      const tally = { matches: 1, wins: Number(won), kills, headshots, damage: Math.round(damage), pads, barrels }
+      peer.send({ t: 'earned', ...this.accounts.record(peer.account, tally) })
       if (ranked) peer.send({ t: 'rated', ...this.accounts.rate(peer.account, { solo: mode.teams > 2, won, place, kills }) })
       this.update(peer)
     }

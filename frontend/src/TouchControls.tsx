@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { controls } from './controls'
 import { BUTTON } from './shared/player'
+import { POWERS } from './shared/powers'
 import { MELEE } from './shared/weapons'
 import { game, useGame } from './store'
 import { Icon, type IconName } from './ui'
@@ -61,6 +62,7 @@ export function TouchControls() {
             ? <Hold name="jump" label="Stab" button={BUTTON.aim} className="bottom-[9.5rem] right-20 size-14" />
             : <Switch name="aim" label="Aim" button={BUTTON.aim} className="bottom-[9.5rem] right-20 size-14" />}
           <Hold name="wall" label={`Gloo wall${inMatch ? `, ${walls} left` : ''}`} button={BUTTON.wall} className="bottom-[8.5rem] right-[9.5rem] size-12" badge={inMatch ? walls : undefined} />
+          <PowerButton />
           <Switch name="crouch" label="Crouch" button={BUTTON.crouch} className="bottom-3 right-3 size-14" />
         </>
       )}
@@ -70,6 +72,12 @@ export function TouchControls() {
       )}
     </div>
   )
+}
+
+function PowerButton() {
+  const { name } = POWERS[useGame((state) => state.power)]
+  const rest = useGame((state) => state.powerRest)
+  return <Hold name="power" label={name} button={BUTTON.power} className={`bottom-[13.5rem] right-20 size-14 ${rest > 0 ? 'opacity-60' : 'bg-sun/85! text-ink'}`} iconClass="size-7" badge={rest > 0 ? rest : undefined} />
 }
 
 /** Dragging turns the view, also when it starts on a button. */

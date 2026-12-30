@@ -1,3 +1,4 @@
+import type { DailyProgress } from './challenges.ts'
 import type { LootItem } from './loot.ts'
 import type { SkinId } from './skins.ts'
 import type { ModeId } from './modes.ts'
@@ -30,6 +31,10 @@ export type ClientMessage =
   /** `name` as in Sam#1234. */
   | { t: 'addFriend'; name: string }
   | { t: 'acceptFriend' | 'removeFriend' | 'inviteFriend'; id: string }
+  /** Points out a place, or an enemy, to your team. */
+  | { t: 'mark'; x: number; y: number; z: number; enemy: boolean }
+  /** One of SAYINGS. */
+  | { t: 'say'; saying: number }
   | { t: 'ping'; sent: number }
   /** The answer to a pong, with its `now`: this is how the server measures your ping. */
   | { t: 'echo'; now: number }
@@ -54,6 +59,7 @@ export type Profile = {
   kills: number
   /** See ranks.ts. */
   rating: number
+  daily: DailyProgress
 }
 export type Friend = { id: string; name: string; tag: string; skin: SkinId; level: number; rating: number; status: 'offline' | 'online' | 'playing' }
 
@@ -78,6 +84,8 @@ export type ServerMessage =
   | { t: 'notice'; message: string }
   /** How your rating changed with the match that has just ended. */
   | { t: 'rated'; before: number; after: number }
+  /** Experience from the match that has just ended, and the challenges it finished. */
+  | { t: 'earned'; xp: number; challenges: string[] }
   | { t: 'leaderboard'; leaders: Leader[]; you: Leader | null }
   | ({ t: 'lobby' } & LobbyInfo)
   | { t: 'pong'; sent: number; now: number }
@@ -92,6 +100,16 @@ export type ServerMessage =
   | { t: 'shot'; id: number; seq: number; weapon: number; x: number; y: number; z: number; yaw: number; pitch: number; ads: number }
   | ({ t: 'wall'; id: number; owner: number } & WallPlace)
   | { t: 'wallHealth'; id: number; health: number }
+  /** A barrel has exploded. */
+  | { t: 'barrel'; id: number }
+  /** A crate is on its way down, and lands at `landsAt`. */
+  | { t: 'supply'; x: number; y: number; z: number; landsAt: number }
+  | { t: 'mark'; by: number; x: number; y: number; z: number; enemy: boolean }
+  | { t: 'say'; by: number; saying: number }
+  /** Someone has used the power of their agent. */
+  | { t: 'power'; by: number }
+  /** Enemies your team can see through walls for a while, in ms. */
+  | { t: 'reveal'; ids: number[]; time: number }
   | { t: 'hit'; target: number; damage: number; head: boolean; kill: boolean }
   | { t: 'hurt'; from: number | null; damage: number; x: number; z: number }
   | { t: 'kill'; killer: number | null; victim: number; weapon: number | null; head: boolean; alive: number }
@@ -167,6 +185,7 @@ export type PlayerState = {
   dropping: boolean
   parachute: boolean
   zipping: boolean
+  cloaked: boolean
 }
 
 /** Someone's place among everyone who has finished a match. */
@@ -185,7 +204,9 @@ export type Snapshot = {
   players: PlayerState[]
 }
 
-const BODY_VALUES = 8
+const BODY_VALUES = 10
+/** Goes with the number of a player. */
+const CLOAKED = 128
 const BODY_AT = 18
 const FLAG = { weapon: 7, reloading: 8, dropping: 16, parachute: 32, zipping: 64, beaming: 128 }
 
@@ -203,7 +224,7 @@ export function encodeSnapshot({ time, ack, body, health, walls, armour, guns, p
   for (let i = 0; i < BODY_VALUES; i++) view.setFloat64(BODY_AT + i * 8, body[i])
   players.forEach((p, i) => {
     const at = header + i * PLAYER_SIZE
-    view.setUint8(at, p.id)
+    view.setUint8(at, p.id | (p.cloaked ? CLOAKED : 0))
     view.setUint8(at + 1, p.weapon | (p.reloading ? FLAG.reloading : 0) | (p.dropping ? FLAG.dropping : 0) | (p.parachute ? FLAG.parachute : 0) | (p.zipping ? FLAG.zipping : 0) | (p.beaming ? FLAG.beaming : 0))
     view.setUint8(at + 2, p.health === null ? UNKNOWN_HEALTH : Math.ceil(p.health))
     view.setUint8(at + 3, Math.round(p.height * 100))
@@ -232,7 +253,8 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
       const health = view.getUint8(at + 2)
       const flags = view.getUint8(at + 1)
       return {
-        id: view.getUint8(at),
+        id: view.getUint8(at) & ~CLOAKED,
+        cloaked: (view.getUint8(at) & CLOAKED) !== 0,
         weapon: flags & FLAG.weapon,
         reloading: (flags & FLAG.reloading) !== 0,
         dropping: (flags & FLAG.dropping) !== 0,

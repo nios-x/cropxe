@@ -1,6 +1,4 @@
-import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { fileURLToPath } from 'node:url'
 import express from 'express'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { CollisionWorld } from '../../frontend/src/shared/collisionWorld.ts'
@@ -15,6 +13,7 @@ import { Accounts } from './accounts.ts'
 import { Lobbies } from './lobby.ts'
 import type { Peer } from './player.ts'
 import { Social } from './social.ts'
+import { website } from './website.ts'
 
 const TICK_MS = TICK * 1000
 const MAX_MESSAGES_PER_SECOND = 300
@@ -23,7 +22,6 @@ const MAX_BUFFERED = 256 * 1024
 const HEARTBEAT = 10_000
 const ECHO_PATIENCE = 3000
 const TRIPS_KEPT = 9
-const DIST = fileURLToPath(new URL('../../frontend/dist', import.meta.url))
 
 /** Server clock in milliseconds. Unlike Date.now() it never jumps. */
 const clock = () => performance.now()
@@ -107,6 +105,7 @@ export async function startServer({ port, wait, data = ':memory:' }: { port: num
     lobbies.refresh(peers)
     for (const { account } of peers) if (account) social.changed(account)
   }
+  matchmaker.countPeople = () => clients.size
   matchmaker.onFinish = (room) => social.record(room)
   matchmaker.onAbandon = (room, player) => social.abandon(room, player)
 
@@ -115,7 +114,7 @@ export async function startServer({ port, wait, data = ':memory:' }: { port: num
   app.get('/health', (_request, response) => {
     response.json({ matches: matchmaker.rooms.size, waiting: matchmaker.waiting, players: sockets.clients.size })
   })
-  if (existsSync(DIST)) app.use(express.static(DIST))
+  app.use(website())
 
   const http = createServer(app)
   const sockets = new WebSocketServer({ server: http, path: '/ws', maxPayload: 1024 })
@@ -189,6 +188,14 @@ export async function startServer({ port, wait, data = ':memory:' }: { port: num
       case 'leaderboard':
         client.send({ t: 'leaderboard', ...accounts.leaderboard(client.account) })
         break
+      case 'mark': {
+        const { x, y, z } = message
+        if (typeof x === 'number' && typeof y === 'number' && typeof z === 'number') matchmaker.roomOf(client)?.mark(client, x, y, z, message.enemy === true)
+        break
+      }
+      case 'say':
+        if (Number.isInteger(message.saying)) matchmaker.roomOf(client)?.say(client, Number(message.saying))
+        break
       case 'leave':
         matchmaker.leave(client)
         break
@@ -247,6 +254,7 @@ export async function startServer({ port, wait, data = ':memory:' }: { port: num
   return {
     port: typeof address === 'object' && address ? address.port : port,
     matchmaker,
+    accounts,
     close() {
       clearInterval(ticker)
       clearInterval(heartbeat)

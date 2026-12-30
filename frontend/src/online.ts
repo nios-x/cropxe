@@ -5,14 +5,23 @@ import { ALL_GUNS, hasGun } from './shared/loot'
 import { MODES, isModeId, type Mode, type ModeId } from './shared/modes'
 import type { Input } from './shared/player'
 import { LEADS, isSkinId, type SkinId } from './shared/skins'
+import { DANCE, DANCE_TIME, SAYINGS } from './shared/sayings'
 import { decodeSnapshot, encodeInputs, type ClientMessage, type LobbyInfo, type PlayerState, type ServerMessage, type Snapshot } from './shared/protocol'
-import { MELEE, WEAPONS } from './shared/weapons'
+import { EXPLOSION, MELEE, WEAPONS } from './shared/weapons'
 import { game } from './store'
 
 const PING_EVERY = 1000
 const FEED_TIME = 6000
 const NOTICE_TIME = 6000
 const FOUND_TIME = 2500
+const MARK_TIME = 6000
+const CHAT_TIME = 5000
+/** How long a crate that has landed is still pointed out. */
+const SUPPLY_TIME = 25_000
+const CALLOUT_TIME = 1700
+/** Kills this close together count as one streak. */
+const STREAK_TIME = 5000
+const STREAKS = ['', '', 'Double kill', 'Triple kill', 'Quad kill', 'Rampage']
 const RETRY_AFTER = 3000
 const TOKEN_KEY = 'cropxey-token'
 const NAME_KEY = 'cropxey-name'
@@ -27,7 +36,7 @@ let invitedTo = new URLSearchParams(location.search).get('lobby')
 type SceneMessage = ServerMessage | { t: 'snapshot'; snapshot: Snapshot }
 
 /** Messages that matter even when you are not in a match. */
-const OUTSIDE = new Set<ServerMessage['t']>(['pong', 'error', 'notice', 'account', 'rated', 'leaderboard', 'friends', 'invite', 'queued', 'lobby', 'match'])
+const OUTSIDE = new Set<ServerMessage['t']>(['pong', 'error', 'notice', 'account', 'rated', 'earned', 'leaderboard', 'friends', 'invite', 'queued', 'lobby', 'match'])
 
 /** The connection to the game server, and what it says about the other players. */
 class Online {
@@ -37,6 +46,7 @@ class Online {
   private clocks: { trip: number; offset: number }[] = []
   private pinger = 0
   private nextKey = 1
+  private streak = { kills: 0, until: 0 }
 
   /** Server time, in milliseconds. */
   now() {
@@ -139,6 +149,16 @@ class Online {
     this.send({ t: 'leave' })
   }
 
+  mark({ x, y, z }: { x: number; y: number; z: number }, enemy: boolean) {
+    this.send({ t: 'mark', x, y, z, enemy })
+  }
+
+  /** One of SAYINGS. */
+  say(saying: number) {
+    this.send({ t: 'say', saying })
+    game.set({ talking: false })
+  }
+
   addFriend(name: string) {
     this.send({ t: 'addFriend', name })
   }
@@ -206,7 +226,7 @@ class Online {
     this.history = []
     if (document.pointerLockElement) document.exitPointerLock()
     if (game.get().weapon === MELEE) game.set({ weapon: 0 })
-    game.set({ guns: ALL_GUNS, armour: 0, found: [], queue: null, mode: null, drop: null, playing: false, zone: null, outside: false, players: [], net: [], board: false, dead: false, spectating: null, roundWinner: null, feed: [], hurts: [], hit: null })
+    game.set({ guns: ALL_GUNS, armour: 0, found: [], queue: null, mode: null, drop: null, playing: false, zone: null, outside: false, players: [], net: [], board: false, dead: false, spectating: null, roundWinner: null, feed: [], hurts: [], hit: null, supplies: [], marks: [], chat: [], talking: false, dancing: false, callout: null, revealed: [] })
   }
 
   private receiveSnapshot(snapshot: Snapshot) {
@@ -252,6 +272,9 @@ class Online {
       case 'rated':
         game.set({ rated: { before: message.before, after: message.after } })
         break
+      case 'earned':
+        game.set({ earned: { xp: message.xp, challenges: message.challenges } })
+        break
       case 'leaderboard':
         game.set({ leaderboard: { leaders: message.leaders, you: message.you } })
         break
@@ -279,7 +302,7 @@ class Online {
       }
       case 'match':
         this.history = []
-        game.set({ screen: 'match', rated: null, mode: message.mode, you: message.you, players: message.players, gone: [], net: [], board: false, queue: null, kills: 0, feed: [] })
+        game.set({ screen: 'match', rated: null, earned: null, mode: message.mode, you: message.you, players: message.players, gone: [], net: [], board: false, queue: null, kills: 0, feed: [] })
         audio.matchFound()
         break
       case 'round': {
@@ -298,6 +321,9 @@ class Online {
           dead: false,
           spectating: null,
           roundWinner: null,
+          supplies: [],
+          marks: [],
+          revealed: [],
           health: 100,
           hurts: [],
         })
@@ -328,8 +354,47 @@ class Online {
         const entry = { ...message, key: this.nextKey++ }
         game.set({ alive: message.alive, feed: [...state.feed.slice(-4), entry] })
         setTimeout(() => game.set({ feed: game.get().feed.filter(({ key }) => key !== entry.key) }), FEED_TIME)
-        if (message.killer === state.you) game.set({ kills: state.kills + 1 })
-        if (message.victim === state.you) game.set({ dead: true, health: 0, spectating: message.killer })
+        if (message.killer === state.you) {
+          game.set({ kills: state.kills + 1 })
+          this.praise(message.head, message.weapon === EXPLOSION)
+        }
+        if (message.victim === state.you) game.set({ dead: true, dancing: false, health: 0, spectating: message.killer })
+        break
+      }
+      case 'supply': {
+        const { x, y, z, landsAt } = message
+        const supply = { x, y, z, landsAt }
+        game.set({ supplies: [...state.supplies, supply] })
+        setTimeout(() => game.set({ supplies: game.get().supplies.filter((other) => other !== supply) }), landsAt - this.now() + SUPPLY_TIME)
+        break
+      }
+      case 'mark': {
+        const { by, x, y, z, enemy } = message
+        const mark = { key: this.nextKey++, by, x, y, z, enemy }
+        // The latest one of everybody
+        game.set({ marks: [...state.marks.filter((other) => other.by !== by), mark] })
+        setTimeout(() => game.set({ marks: game.get().marks.filter((other) => other !== mark) }), MARK_TIME)
+        audio.mark(enemy)
+        break
+      }
+      case 'say': {
+        const { by, saying } = message
+        if (saying === DANCE) {
+          if (by !== state.you || state.dead) break
+          game.set({ dancing: true })
+          setTimeout(() => game.set({ dancing: false }), DANCE_TIME)
+          break
+        }
+        const line = { key: this.nextKey++, by, text: SAYINGS[saying] }
+        game.set({ chat: [...state.chat.slice(-3), line] })
+        setTimeout(() => game.set({ chat: game.get().chat.filter((other) => other !== line) }), CHAT_TIME)
+        audio.click()
+        break
+      }
+      case 'reveal': {
+        const { ids, time } = message
+        game.set({ revealed: ids })
+        setTimeout(() => game.get().revealed === ids && game.set({ revealed: [] }), time)
         break
       }
       case 'left':
@@ -362,6 +427,19 @@ class Online {
     } catch {
       // Then the lobby stays as it is
     }
+  }
+
+  /** For several kills in a row, or a special one. */
+  private praise(head: boolean, explosion: boolean) {
+    const now = performance.now()
+    this.streak = { kills: now < this.streak.until ? this.streak.kills + 1 : 1, until: now + STREAK_TIME }
+    const { kills } = this.streak
+    const text = STREAKS[Math.min(kills, STREAKS.length - 1)] || (explosion ? 'Blown up' : head ? 'Headshot' : '')
+    if (!text) return
+    const callout = { key: this.nextKey++, text }
+    game.set({ callout })
+    if (kills > 1) audio.streak(kills)
+    setTimeout(() => game.get().callout === callout && game.set({ callout: null }), CALLOUT_TIME)
   }
 
   private flash(name: 'hit', value: { key: number; head: boolean; kill: boolean }) {

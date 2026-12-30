@@ -2,17 +2,20 @@ import { useEffect, useRef, useState } from 'react'
 import { controls } from './controls'
 import { online } from './online'
 import { DamageNumbers } from './DamageNumbers'
+import { Markers } from './Markers'
 import { Minimap } from './Minimap'
 import { lootColor, lootName } from './groundLoot'
 import { MAX_ARMOUR, hasGun } from './shared/loot'
 import { MODES } from './shared/modes'
+import { POWERS } from './shared/powers'
 import { Ping } from './Ping'
 import { isTouch } from './settings'
 import { SettingsPanel } from './SettingsPanel'
-import { HELD, MELEE, WEAPONS, type Weapon } from './shared/weapons'
+import { EXPLOSION, HELD, MELEE, SHOCK, WEAPONS, type Weapon } from './shared/weapons'
 import { game, useGame, type FeedEntry } from './store'
 import { Scoreboard } from './Scoreboard'
 import { ENEMY, FRIEND } from './teamColors'
+import { Talk } from './Talk'
 import { TouchControls } from './TouchControls'
 import { Button, Icon } from './ui'
 import { crosshair, viewYaw } from './view'
@@ -44,11 +47,14 @@ export function Hud() {
       </div>
       {inMatch && (
         <>
+          <Markers />
           <DamageNumbers />
           <Score />
           <Feed />
           <Banner />
           <Found />
+          <Callout />
+          <Talk />
           <Health />
           <Scoreboard />
         </>
@@ -60,6 +66,12 @@ export function Hud() {
       )}
       {isTouch && playing && inMatch && (
         <Button aria-label="Players" className="absolute left-[11.5rem] top-3 z-10 px-3!" onClick={() => game.set({ board: !game.get().board })}><Icon name="friends" /></Button>
+      )}
+      {isTouch && playing && inMatch && (
+        <div className="absolute left-4 top-[9.6rem] flex gap-2">
+          <Button aria-label="Say something" className="px-3!" onClick={() => controls.talk()}><Icon name="chat" /></Button>
+          <Button aria-label="Point out what you look at" className="px-3!" onClick={() => controls.onMark()}><Icon name="flag" /></Button>
+        </div>
       )}
       {!playing && <Pause />}
       {isTouch && <p className="absolute inset-0 z-20 hidden place-items-center bg-ink/90 p-8 text-center text-2xl font-bold portrait:grid">Turn your phone sideways to play</p>}
@@ -147,8 +159,10 @@ function Danger() {
   const hurts = useGame((state) => state.hurts)
   const outside = useGame((state) => state.outside)
   const low = useGame((state) => state.screen === 'match' && !state.dead && state.health <= 30)
+  const cloaked = useGame((state) => state.powerOn && state.power === 'cloak' && !state.dead)
   return (
     <>
+      <div className="absolute inset-0 transition-opacity duration-300" style={{ opacity: cloaked ? 1 : 0, background: 'radial-gradient(transparent 45%, rgb(90 80 255 / 0.4))' }} />
       <div
         className="absolute inset-0 transition-opacity duration-300"
         style={{ opacity: outside ? 1 : 0, background: 'radial-gradient(transparent 55%, rgb(150 20 235 / 0.45))' }}
@@ -241,8 +255,8 @@ function FeedLine({ entry: { killer, victim, weapon, head } }: { entry: FeedEntr
   return (
     <li className={`${panel} px-3 py-1.5`}>
       {killer === null ? <PlayerName id={victim} /> : <PlayerName id={killer} />}
-      <span className="mx-2 text-xs" style={{ color: weapon === null ? '#e0a6ff' : HELD[weapon].color }}>
-        {weapon === null ? 'is out' : `${HELD[weapon].name}${head ? ', headshot' : ''}`}
+      <span className="mx-2 text-xs" style={{ color: weapon === null ? '#e0a6ff' : weapon === EXPLOSION || weapon === SHOCK ? '#ff9d2e' : HELD[weapon].color }}>
+        {weapon === null ? 'is out' : weapon === EXPLOSION ? 'Barrel' : weapon === SHOCK ? 'Shockwave' : `${HELD[weapon].name}${head ? ', headshot' : ''}`}
       </span>
       {killer !== null && <PlayerName id={victim} />}
     </li>
@@ -307,6 +321,14 @@ function Banner() {
       <p className="text-4xl font-bold">{title}</p>
       {detail && <p className="mt-2 font-semibold">{detail}</p>}
     </div>
+  )
+}
+
+/** Praise, for a moment. */
+function Callout() {
+  const callout = useGame((state) => state.callout)
+  return callout && (
+    <p key={callout.key} role="status" className={`callout absolute inset-x-0 top-[31%] text-center text-3xl font-bold text-sun flat:text-2xl ${shadow}`}>{callout.text}</p>
   )
 }
 
@@ -414,8 +436,23 @@ function Weapons() {
         >
           Q Gloo wall{inMatch && ` x${walls}`}
         </li>}
+        {!isTouch && <Power />}
       </ol>
     </div>
+  )
+}
+
+/** What only your agent can do. Fills up until it is ready again. */
+function Power() {
+  const power = useGame((state) => state.power)
+  const rest = useGame((state) => state.powerRest)
+  const on = useGame((state) => state.powerOn)
+  const { name, rest: whole } = POWERS[power]
+  return (
+    <li className={`relative grid h-9 place-items-center overflow-hidden whitespace-nowrap px-2.5 text-sm font-semibold ${rest > 0 && !on ? `${panel} text-white/75` : 'bg-sun text-ink'}`}>
+      {rest > 0 && !on && <span className="absolute inset-y-0 left-0 bg-white/20 transition-[width] duration-1000 ease-linear" style={{ width: `${(1 - rest / whole) * 100}%` }} />}
+      <span className="relative tabular-nums">C {name}{rest > 0 && !on && ` ${rest}`}</span>
+    </li>
   )
 }
 
@@ -424,7 +461,7 @@ const Key = ({ children }: { children: string }) => (
 )
 
 const KEYS = [
-  ['Tab', 'Players and ping'], ['WASD', 'Move'], ['Space', 'Jump'], ['Shift', 'Crouch'], ['R', 'Reload'], ['Q', 'Gloo wall'], ['F', 'Zipline'], ['1-6', 'Guns'], ['E', 'Quick slash'], ['V', 'Knife'], ['Y', 'Inspect'], ['Click', 'Fire or slash'], ['Right-click', 'Aim or stab'],
+  ['Tab', 'Players and ping'], ['WASD', 'Move'], ['Space', 'Jump'], ['Shift', 'Crouch'], ['R', 'Reload'], ['C', 'Power'], ['Q', 'Gloo wall'], ['F', 'Zipline'], ['Z', 'Point out'], ['T', 'Say or dance'], ['1-6', 'Guns'], ['E', 'Quick slash'], ['V', 'Knife'], ['Y', 'Inspect'], ['Click', 'Fire or slash'], ['Right-click', 'Aim or stab'],
 ]
 
 /** Shown while the mouse is free. A click anywhere outside the settings goes on with the game. */

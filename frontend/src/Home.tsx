@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { useProgress } from '@react-three/drei'
 import { audio } from './audio'
 import { controls } from './controls'
+import { Daily } from './Daily'
 import { Leaderboard } from './Leaderboard'
 import { useDownloaded } from './loading'
 import { online } from './online'
@@ -10,6 +10,7 @@ import { RankBadge, RankProgress } from './Rank'
 import { isTouch } from './settings'
 import { SettingsPanel } from './SettingsPanel'
 import { MODES, placesIn, type ModeId } from './shared/modes'
+import { POWERS, POWER_OF } from './shared/powers'
 import type { Friend, LobbyMember } from './shared/protocol'
 import { LEADS, SKINS, SKIN_IDS, type SkinId } from './shared/skins'
 import { stage } from './stage'
@@ -85,8 +86,8 @@ export function Home() {
 }
 
 const TIPS = isTouch
-  ? ['Every agent plays the same, so pick the one you like.', 'A gloo wall stops bullets. Put one up while you reload.', 'The knife makes you run faster.', 'Tap the knife button to slash without putting your gun away.', 'Crouch to make your shots land closer together.']
-  : ['Hold Tab in a match to see all players and their connection.', 'Press E to slash with the knife and go straight back to your gun.', 'Press V for the knife. You run faster with it in your hand.', 'Right-click with the knife to stab. From behind it does double damage.', 'Press Q for a gloo wall. It stops bullets while you reload.', 'Want to fight your friends? Pick Custom and put them on the other team.', 'In a battleground you land with only a knife. Look for guns on the ground.']
+  ? ['Glowing plates throw you up to the rooftops.', 'Shoot a red barrel when an enemy stands next to it.', 'Every agent has a power of their own. Tap the lightning to use it.', 'A gloo wall stops bullets. Put one up while you reload.', 'The knife makes you run faster.', 'Tap the knife button to slash without putting your gun away.', 'Crouch to make your shots land closer together.']
+  : ['Every agent has a power of their own. Press C to use it.', 'Glowing plates throw you up to the rooftops.', 'Shoot a red barrel when an enemy stands next to it.', 'Press Z to point something out to your team.', 'Press T to say something, or to dance.', 'Watch the sky in a battleground: crates bring two guns, armour and medkits.', 'Hold Tab in a match to see all players and their connection.', 'Press E to slash with the knife and go straight back to your gun.', 'Press V for the knife. You run faster with it in your hand.', 'Right-click with the knife to stab. From behind it does double damage.', 'Press Q for a gloo wall. It stops bullets while you reload.', 'Want to fight your friends? Pick Custom and put them on the other team.', 'In a battleground you land with only a knife. Look for guns on the ground.']
 
 /** Places on the island. The first one is also in index.html. */
 const SCENES = ['/loading.webp', '/loading-2.webp', '/loading-3.webp']
@@ -279,10 +280,14 @@ function Agents() {
   const me = useGame((state) => state.me)
   const ready = useGame((state) => state.ready)
   const skin: SkinId = ready ? me?.skin ?? online.look.skin : LEADS[0]
+  const power = POWERS[POWER_OF[skin]]
   return (
     <section aria-label="Your agent" className="roomy:bg-ink/75 roomy:p-4">
-      <h2 className="truncate text-4xl leading-none" style={{ color: SKINS[skin].color }}>{SKINS[skin].name}</h2>
-      <p className="mt-1 text-sm text-slate-200">{SKINS[skin].role}</p>
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="truncate text-4xl leading-none" style={{ color: SKINS[skin].color }}>{SKINS[skin].name}</h2>
+        <p className="text-xs text-slate-200">{SKINS[skin].role}</p>
+      </div>
+      <p className="mt-1.5 text-sm"><b className="text-sun">{power.name}.</b> {power.text}</p>
       {ready && <div className="mt-3 grid grid-cols-6 gap-1.5" role="radiogroup" aria-label="Agents">
         {SKIN_IDS.map((id) => (
           <label key={id} title={SKINS[id].name} className={`cut cursor-pointer bg-ink/75 transition-colors hover:bg-slate-600 has-checked:bg-(--agent) has-focus-visible:bg-white ${LEADS.includes(id) ? 'col-span-3' : 'col-span-2'}`} style={{ '--agent': SKINS[id].color } as React.CSSProperties}>
@@ -325,8 +330,11 @@ function Friends() {
   const lobby = useGame((state) => state.lobby)
   const [adding, setAdding] = useState(false)
   const isHere = ({ id }: Friend) => lobby?.members.some(({ account }) => account === id) ?? false
+  const daily = useGame((state) => state.me?.daily)
   if (!connected) return null
   return (
+    <>
+    {daily && <Daily daily={daily} className="mb-3 roomy:bg-ink/80 roomy:p-4" />}
     <section aria-label="Friends" className="roomy:bg-ink/80 roomy:p-4">
       <div className="flex items-center">
         <h2 className="mr-auto text-xl font-bold">Friends</h2>
@@ -355,10 +363,11 @@ function Friends() {
         ))}
       </ul>
       {friends.length + requests.length === 0 && !adding && (
-        <p className="mt-1 text-slate-200">Nobody here yet. Add someone by name and number, or send them the link to your lobby.</p>
+        <p className="mt-1 text-slate-200">Nobody here yet.</p>
       )}
       <LobbyCode />
     </section>
+    </>
   )
 }
 
@@ -466,7 +475,7 @@ const practise = () => {
 function PlayBar({ ref }: { ref: React.Ref<HTMLElement> }) {
   const lobby = useGame((state) => state.lobby)
   const ready = useGame((state) => state.ready)
-  const progress = useProgress((state) => state.progress)
+  const progress = useDownloaded() * 100
   const host = lobby !== null && lobby.members[0].id === lobby.you
   return (
     <footer ref={ref} className="flex items-end gap-3 px-4 pb-3 max-sm:flex-col max-sm:items-stretch roomy:px-6 roomy:pb-6">

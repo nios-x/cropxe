@@ -9,6 +9,7 @@ import { PULSE_COUNT, RIBBON, SPRITE, createRibbonMaterial, createSpriteMaterial
 const GRAVITY = 16
 const PULSE_LIFE = 1.3
 const UP = new THREE.Vector3(0, 1, 0)
+const FIRE = ['#ffd27a', '#ff8a2a', '#ff4a1c'].map((color) => new THREE.Color(color))
 
 /** `solid` is the gloo wall that was hit, if any. */
 type Hit = { point: THREE.Vector3; normal: THREE.Vector3 | null; solid?: Octree | null }
@@ -69,7 +70,7 @@ export class WeaponFx {
   /** Called when a shot lands on a gloo wall. */
   onWallHit: (solid: Octree, damage: number) => void = () => {}
   /** Distance along a line to the first player a shot from `shooter` would hit. */
-  findPlayer: (shooter: number, from: THREE.Vector3, direction: THREE.Vector3, range: number) => number | null = () => null
+  findPlayer: (shooter: number, from: THREE.Vector3, direction: THREE.Vector3, range: number, aiming?: boolean) => number | null = () => null
   private world: CollisionWorld
   private ribbons = new QuadBatch(createRibbonMaterial(), 512, [
     ['iStart', 3],
@@ -136,7 +137,7 @@ export class WeaponFx {
 
   /** Whether a straight shot would reach another player. */
   onTarget(shooter: number, eye: THREE.Vector3, aim: THREE.Vector3, range: number) {
-    return this.findPlayer(shooter, eye, aim, traceShot(this.world, eye, aim, range).distance) !== null
+    return this.findPlayer(shooter, eye, aim, traceShot(this.world, eye, aim, range).distance, true) !== null
   }
 
   /** Where an instant beam stops. `strike` also makes it hit whatever is there. */
@@ -184,6 +185,32 @@ export class WeaponFx {
     for (let i = 0; i < 4; i++) {
       const point = center.clone().add(new THREE.Vector3().randomDirection())
       this.impact({ point, normal: UP }, color, 0.8, 18)
+    }
+    this.pulse({ point: center, normal: UP }, color)
+  }
+
+  /** A barrel of fuel goes off. */
+  explode(center: THREE.Vector3) {
+    audio.explosion(center)
+    this.sprite(SPRITE.flash, center, UP, 7, 0.16, FIRE[0])
+    for (let i = 0; i < 9; i++) {
+      const point = center.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(0.4 + Math.random() * 1.6))
+      this.sprite(SPRITE.flash, point, UP, 2.2 + Math.random() * 2.4, 0.18 + Math.random() * 0.34, FIRE[i % FIRE.length])
+    }
+    this.sprite(SPRITE.shockwave, center, UP, 9, 0.75, FIRE[1])
+    for (let i = 0; i < 70; i++) {
+      const velocity = new THREE.Vector3().randomDirection().add(UP).multiplyScalar(4 + Math.random() * 11)
+      this.sparks.push({ position: center.clone(), velocity, age: 0, life: 0.4 + Math.random() * 0.8, color: FIRE[i % FIRE.length] })
+    }
+    this.pulse({ point: center, normal: UP }, FIRE[1])
+  }
+
+  /** Someone uses their power. */
+  power(center: THREE.Vector3, color: THREE.Color, size: number) {
+    this.sprite(SPRITE.shockwave, center.clone().setY(center.y - 0.7), UP, size, 0.45, color)
+    for (let i = 0; i < 16; i++) {
+      const velocity = new THREE.Vector3().randomDirection().setY(0.4 + Math.random()).multiplyScalar(size * (0.5 + Math.random() * 0.6))
+      this.sparks.push({ position: center.clone(), velocity, age: 0, life: 0.3 + Math.random() * 0.4, color })
     }
     this.pulse({ point: center, normal: UP }, color)
   }

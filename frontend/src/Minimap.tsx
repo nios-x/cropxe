@@ -6,6 +6,8 @@ import { shared } from './shaders'
 import { isTouch, settings } from './settings'
 import { zoneAt } from './shared/zone'
 import { hasGun } from './shared/loot'
+import { JUMP_PADS } from './shared/pads'
+import { ENEMY } from './teamColors'
 import { ZIPLINES } from './shared/ziplines'
 import { game } from './store'
 
@@ -23,7 +25,7 @@ export function Minimap({ heading }: { heading: () => number }) {
     canvas.current!.width = canvas.current!.height = SIZE * scale
 
     const draw = () => {
-      const { zone, mode, players, you, guns } = game.get()
+      const { zone, mode, players, you, guns, supplies, marks } = game.get()
       const me = shared.uPlayer.value
       const reach = mode === 'battleground' ? 110 : 60 // world units from the middle to the edge
       const zoom = (SIZE * scale) / (reach * 2)
@@ -61,6 +63,11 @@ export function Minimap({ heading }: { heading: () => number }) {
       context.strokeStyle = '#7df3ff'
       context.lineWidth = (1.5 * scale) / zoom
       context.stroke()
+      context.fillStyle = '#5ff0ff'
+      for (const [x, , z] of JUMP_PADS) {
+        circle(x, z, (2.6 * scale) / zoom)
+        context.fill()
+      }
       const dot = (4 * scale) / zoom
       for (const { kind, x, z } of groundLoot.values()) {
         if (hasGun(guns, kind) || Math.abs(x - me.x) > reach || Math.abs(z - me.z) > reach) continue
@@ -69,6 +76,28 @@ export function Minimap({ heading }: { heading: () => number }) {
         context.fillStyle = lootColor(kind)
         context.fillRect(x - dot / 2, z - dot / 2, dot, dot)
       }
+      // Always on the map, at its edge if they are further away
+      const near = (x: number, z: number) => {
+        const [dx, dz] = [x - me.x, z - me.z]
+        const shrink = Math.min(1, (reach * 0.93) / Math.max(Math.abs(dx), Math.abs(dz), 0.01))
+        return [me.x + dx * shrink, me.z + dz * shrink] as const
+      }
+      const spot = (x: number, z: number, color: string, size: number) => {
+        const [left, top] = near(x, z)
+        context.beginPath()
+        context.moveTo(left, top - size)
+        context.lineTo(left + size, top)
+        context.lineTo(left, top + size)
+        context.lineTo(left - size, top)
+        context.closePath()
+        context.fillStyle = color
+        context.fill()
+        context.strokeStyle = '#04101f'
+        context.lineWidth = (1.5 * scale) / zoom
+        context.stroke()
+      }
+      for (const { x, z } of supplies) spot(x, z, '#ff9d2e', dot * 1.8)
+      for (const { x, z, enemy } of marks) spot(x, z, enemy ? ENEMY : '#ffffff', dot * 1.4)
       if (players.length > 0) {
         for (const { id, x, z } of online.playersAt(online.viewTime)) {
           if (players[id]?.team !== players[you]?.team) continue

@@ -1,12 +1,6 @@
 import * as THREE from 'three'
 import { SKIN_IDS, type SkinId } from './shared/skins'
 
-/** Made by tools/agents.mjs: a light version for a distance, and a detailed one for up close. */
-export const AGENTS_URL = '/agents.glb'
-/** The same with very few triangles, made by tools/lite.mjs. */
-export const AGENTS_LITE_URL = '/agents-lite.glb'
-export const AGENTS_NEAR_URL = '/agents-near.glb'
-
 type PartName =
   | 'head' | 'torso' | 'arms' | 'flow'
   | 'thighLeft' | 'thighRight' | 'shinLeft' | 'shinRight'
@@ -14,6 +8,10 @@ type PartName =
   | 'viewLeft' | 'viewRight'
 export type Agent = Partial<Record<PartName, THREE.BufferGeometry>>
 
+/**
+ * Made by tools/agents.mjs: a light version for a distance, and a detailed one for up close.
+ * tools/lite.mjs makes one with very few triangles. tools/pack.mjs packs them all.
+ */
 export const agents = {
   lite: null as Record<SkinId, Agent> | null,
   far: null as Record<SkinId, Agent> | null,
