@@ -134,7 +134,7 @@ const applyFragment = /* glsl */ `
         (sin(p.x * 1.7 + uTime * 1.3) + sin(p.x * 0.6 - p.y * 1.9 + uTime * 1.7)) * calm, 1.0,
         (sin(p.y * 1.5 - uTime * 1.1) + sin(p.y * 0.7 + p.x * 2.1 + uTime * 1.5)) * calm));
       vec3 view = normalize(world - uCameraWorld[3].xyz);
-      float fresnel = 0.06 + 0.94 * pow(1.0 - max(-dot(view, normal), 0.0), 5.0);
+      float fresnel = 0.06 + 0.94 * pow(1.0 - clamp(-dot(view, normal), 0.0, 1.0), 5.0);
       vec3 direction = reflect(view, normal);
       direction.y = abs(direction.y) + 0.01;
       vec4 found = mirrored(at, mat3(uView) * normalize(direction));

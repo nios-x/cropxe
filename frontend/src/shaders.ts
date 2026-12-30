@@ -197,7 +197,7 @@ export const createSpriteMaterial = () =>
         if (vParams.w < 0.5) {
           // Shockwave: expanding ring that lights up a hex shield pattern behind it
           float front = 1.0 - pow(fade, 3.0);
-          float ring = exp(-pow((r - front * 0.9) * 14.0, 2.0));
+          float ring = exp(-pow(abs(r - front * 0.9) * 14.0, 2.0));
           float wake = smoothstep(front, front - 0.6, r) * step(r, front);
           float hex = 1.0 - smoothstep(0.02, 0.09, hexEdge(vPoint * 6.0 + seed));
           float ember = exp(-r * r * 45.0) * (0.6 + 0.4 * noise(vPoint * 20.0));
@@ -213,7 +213,7 @@ export const createSpriteMaterial = () =>
           vec2 swirl = vPoint * 2.5 + vec2(cos(uTime * 3.0 + seed), sin(uTime * 2.6 + seed));
           float plasma = fbm(swirl + fbm(swirl * 1.5 - uTime * 1.5) * 2.0);
           float body = 1.0 - smoothstep(0.6, 0.68, r);
-          float rim = exp(-pow((r - 0.6) * 11.0, 2.0));
+          float rim = exp(-pow(abs(r - 0.6) * 11.0, 2.0));
           float halo = exp(-r * r * 4.0) * (1.0 - smoothstep(0.8, 1.0, r)) * 0.6;
           color = vColor * (body * plasma * 2.2 + rim * 1.8 + halo);
           color += vec3(pow(plasma, 4.0) * body * 3.0);

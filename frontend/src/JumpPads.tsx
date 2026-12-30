@@ -50,7 +50,7 @@ export function JumpPads() {
         void main() {
           float streak = pow(sin(vUv.x * 100.53 + sin(vUv.x * 31.4) * 3.0) * 0.5 + 0.5, 3.0);
           float wave = 0.6 + 0.4 * sin(vUv.y * 11.0 - uTime * 9.0);
-          gl_FragColor = vec4(0.45, 0.95, 1.0, pow(1.0 - vUv.y, 2.0) * (0.12 + 0.3 * streak) * wave);
+          gl_FragColor = vec4(0.45, 0.95, 1.0, pow(max(1.0 - vUv.y, 0.0), 2.0) * (0.12 + 0.3 * streak) * wave);
         }
       `,
     }))

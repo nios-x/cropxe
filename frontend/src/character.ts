@@ -42,7 +42,7 @@ const createGhost = (strength: number) => new THREE.ShaderMaterial({
   uniforms: { uTime: shared.uTime },
   vertexShader: 'varying vec3 vNormal, vView; varying float vUp; void main() { vec4 at = modelViewMatrix * vec4(position, 1.0); vNormal = normalMatrix * normal; vView = -at.xyz; vUp = position.y; gl_Position = projectionMatrix * at; }',
   fragmentShader: `uniform float uTime; varying vec3 vNormal, vView; varying float vUp; void main() {
-    float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 2.0);
+    float rim = pow(max(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 0.0), 2.0);
     gl_FragColor = vec4(0.55, 0.5, 1.0, rim * (0.6 + 0.4 * sin(vUp * 24.0 + uTime * 8.0)) * ${strength.toFixed(2)});
   }`,
 })

@@ -149,7 +149,8 @@ export function applyEnvironmentShader(material: THREE.Material, { wind }: Surfa
           float radius = (1.0 - pow(1.0 - age, 2.5)) * 16.0;
           float behind = radius - distance(vWorld, uPulses[i].xyz);
           float front = exp(-behind * behind * 5.0);
-          float trail = step(0.0, behind) * exp(-behind * 0.35);
+          // Never exp of something large: far from the wave that is infinite, and 0 times that is black
+          float trail = step(0.0, behind) * exp(-max(behind, 0.0) * 0.35);
           vec3 cell = abs(fract(vWorld * 0.8) - 0.5);
           vec3 facing = 1.0 - smoothstep(0.75, 0.95, abs(worldNormal));
           vec3 lines = smoothstep(0.45, 0.485, cell) * facing;
@@ -348,7 +349,7 @@ export function createOcean(ground: THREE.Mesh, toWorld: THREE.Matrix4) {
         vec3 color = mix(deep, shallow, exp(-depth * 0.42));
         color += shallow * pow(max(h - 0.9, 0.0), 2.0) * 0.6; // light through the crests
 
-        float fresnel = 0.03 + 0.97 * pow(1.0 - max(dot(normal, view), 0.0), 5.0);
+        float fresnel = 0.03 + 0.97 * pow(1.0 - clamp(dot(normal, view), 0.0, 1.0), 5.0);
         vec3 mirrored = reflect(-view, normal);
         mirrored.y = abs(mirrored.y);
         color = mix(color, skyColor(mirrored), fresnel * 0.85);
