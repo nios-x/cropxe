@@ -19,7 +19,7 @@ services:
 
   # Takes over while the one above is down
   - type: web
-    name: cropxe-2
+    name: cropxe-1
     runtime: node
     region: singapore
     plan: free

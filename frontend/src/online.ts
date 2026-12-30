@@ -22,13 +22,18 @@ const CALLOUT_TIME = 1700
 /** Kills this close together count as one streak. */
 const STREAK_TIME = 5000
 const STREAKS = ['', '', 'Double kill', 'Triple kill', 'Quad kill', 'Rampage']
-const RETRY_AFTER = 3000
+const RETRY_AFTER = 1500
 const TOKEN_KEY = 'cropxey-token'
 const NAME_KEY = 'cropxey-name'
 const SKIN_KEY = 'cropxey-skin'
 const SETUP_KEY = 'cropxey-setup'
-const SERVER_URL =
-  import.meta.env.VITE_SERVER_URL ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
+/** How long a server gets to answer. One that is down can take minutes to say so. */
+const CONNECT_PATIENCE = 10_000
+const { VITE_SERVER_URL, VITE_SECOND_SERVER_URL } = import.meta.env
+/** The main game server, and the one that takes over while it is down (backend/src/duty.ts). */
+const SERVERS: string[] = VITE_SERVER_URL
+  ? [VITE_SERVER_URL, VITE_SECOND_SERVER_URL ?? 'wss://cropxe-1.onrender.com/ws']
+  : [`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`]
 
 /** From an invitation link. */
 let invitedTo = new URLSearchParams(location.search).get('lobby')
@@ -41,6 +46,8 @@ const OUTSIDE = new Set<ServerMessage['t']>(['pong', 'error', 'notice', 'account
 /** The connection to the game server, and what it says about the other players. */
 class Online {
   private socket: WebSocket | null = null
+  /** Which of the SERVERS to use. */
+  private server = 0
   private listeners = new Set<(message: SceneMessage) => void>()
   private history: { time: number; players: Map<number, PlayerState> }[] = []
   private clocks: { trip: number; offset: number }[] = []
@@ -63,14 +70,17 @@ class Online {
     return () => void this.listeners.delete(listener)
   }
 
-  /** Connects, and keeps trying whenever the connection is lost. */
+  /** Connects, and keeps trying whenever the connection is lost, with the other server if this one is down. */
   start() {
     if (this.socket) return
-    const socket = new WebSocket(SERVER_URL)
+    const socket = new WebSocket(SERVERS[this.server])
+    let answered = false
     socket.binaryType = 'arraybuffer'
     this.socket = socket
     this.clocks = []
     socket.onopen = () => {
+      answered = true
+      clearTimeout(patience)
       clearInterval(this.pinger)
       this.pinger = window.setInterval(() => this.sendPing(), PING_EVERY)
       for (let i = 0; i < 4; i++) setTimeout(() => this.sendPing(), i * 120)
@@ -86,10 +96,14 @@ class Online {
       if (typeof data === 'string') this.receive(JSON.parse(data))
       else this.receiveSnapshot(decodeSnapshot(data))
     }
-    socket.onclose = () => {
+    const lost = () => {
+      if (this.socket !== socket) return
       this.socket = null
+      clearTimeout(patience)
       clearInterval(this.pinger)
-      setTimeout(() => this.start(), RETRY_AFTER)
+      if (!answered) this.server = (this.server + 1) % SERVERS.length
+      // Straight on to the next server, but not round and round without a pause
+      setTimeout(() => this.start(), !answered && this.server > 0 ? 0 : RETRY_AFTER)
       if (game.get().screen === 'match') {
         this.endMatch()
         game.set({ screen: 'home' })
@@ -97,6 +111,11 @@ class Online {
       }
       game.set({ online: false, lobby: null, queue: null, friends: [], requests: [], invites: [] })
     }
+    socket.onclose = lost
+    const patience = setTimeout(() => {
+      socket.close()
+      lost()
+    }, CONNECT_PATIENCE)
   }
 
   /** Your name and agent, which also stay in this browser. */
