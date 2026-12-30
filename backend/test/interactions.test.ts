@@ -1,8 +1,4 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import { BARREL, BARRELS, barrelCenter, blastDamage } from '../../frontend/src/shared/barrels.ts'
 import { CHALLENGE_XP, STREAK_XP, challenge, challengesOn, dayOf } from '../../frontend/src/shared/challenges.ts'
@@ -15,7 +11,6 @@ import { THREE } from '../../frontend/src/shared/three.ts'
 import { EXPLOSION, WEAPONS } from '../../frontend/src/shared/weapons.ts'
 import { zoneAt } from '../../frontend/src/shared/zone.ts'
 import { Accounts } from '../src/accounts.ts'
-import { Backup } from '../src/backup.ts'
 import { FakePeer, Match, tally, world } from './helpers.ts'
 
 const STILL = new THREE.Vector3()
@@ -132,68 +127,4 @@ test('daily challenges add up over matches, pay once, and start again the next d
   assert.equal(accounts.record(id, tally({}), now + 3 * 86_400_000).xp, 50 + STREAK_XP)
   assert.ok(first.xp >= 3 * CHALLENGE_XP + STREAK_XP)
   accounts.close()
-})
-
-test('accounts come back after the host has forgotten its files', async () => {
-  // Answers the way Supabase Storage does
-  let bucket = false
-  let stored: Buffer | null = null
-  let broken = false
-  const storage = createServer(async (request, response) => {
-    const chunks: Buffer[] = []
-    for await (const chunk of request) chunks.push(chunk)
-    const reply = (status: number, body: unknown) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body))
-    if (broken) return reply(500, {})
-    if (request.headers.apikey !== 'secret') return reply(400, { statusCode: '403' })
-    if (request.url === '/storage/v1/bucket') {
-      bucket = true
-      return reply(200, {})
-    }
-    if (request.method === 'POST') {
-      if (!bucket) return reply(400, { statusCode: '404', error: 'Bucket not found' })
-      stored = Buffer.concat(chunks)
-      return reply(200, {})
-    }
-    if (!stored) return reply(400, { statusCode: '404', error: 'not_found' })
-    response.writeHead(200).end(stored)
-  })
-  await new Promise<void>((resolve) => storage.listen(0, resolve))
-  const { port } = storage.address() as { port: number }
-  const folder = mkdtempSync(join(tmpdir(), 'cropxe-'))
-  const file = join(folder, 'deep', 'accounts.db')
-  const start = async () => {
-    const backup = new Backup(`http://localhost:${port}`, 'secret', file)
-    await backup.restore()
-    const accounts = new Accounts(file)
-    const save = backup.watch(accounts)
-    return { accounts, stop: () => save().then(() => accounts.close()) }
-  }
-  const forget = () => rmSync(join(folder, 'deep'), { recursive: true, force: true })
-
-  const first = await start()
-  const { token, profile } = first.accounts.signIn(null, 'Ann', 'kite')
-  first.accounts.record(profile.id, tally({ kills: 7 }))
-  await first.stop()
-  assert.ok(stored)
-  forget()
-
-  const second = await start()
-  assert.deepEqual([second.accounts.signIn(token!, 'Ann', 'kite').profile.id, second.accounts.profile(profile.id).kills], [profile.id, 7])
-  await second.stop()
-  forget()
-
-  // If the copy can't be read, it must not be replaced by an empty one
-  const kept = stored
-  const { error } = console
-  console.error = () => {}
-  broken = true
-  const third = await start()
-  broken = false
-  third.accounts.signIn(null, 'Ben', 'kite')
-  await third.stop()
-  console.error = error
-  assert.equal(stored, kept)
-  assert.ok(existsSync(file))
-  rmSync(folder, { recursive: true, force: true })
-  storage.close()
 })

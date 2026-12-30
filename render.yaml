@@ -11,3 +11,26 @@ services:
     healthCheckPath: /health
     # Matches live in memory, so there can only be one instance
     numInstances: 1
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+
+  # Takes over while the one above is down
+  - type: web
+    name: cropxe-2
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    numInstances: 1
+    envVars:
+      - key: MAIN_SERVER # The address of the one above, such as https://cropxe.onrender.com
+        sync: false
+      - key: SUPABASE_URL
+        fromService: { type: web, name: cropxe, envVarKey: SUPABASE_URL }
+      - key: SUPABASE_SECRET_KEY
+        fromService: { type: web, name: cropxe, envVarKey: SUPABASE_SECRET_KEY }

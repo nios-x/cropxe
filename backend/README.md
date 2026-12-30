@@ -23,15 +23,18 @@ cd backend && npm start       # serves the game and the matches on http://localh
 
 Others on your network open `http://<your computer's address>:8080`. If the game is hosted
 somewhere else than the server, set `VITE_SERVER_URL` (such as `wss://example.com/ws`) when
-building it.
+building it, and `VITE_SECOND_SERVER_URL` if there is [a second server](#a-second-server).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `PORT` | 8080 | Port to listen on |
 | `MATCH_WAIT` | 12 | Seconds to look for people before bots fill the empty places |
 | `DATA_FILE` | `data/cropxey.db` | Where accounts, friends and statistics are kept (SQLite) |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | | Keep a copy of that file in Supabase Storage, for hosts that forget their files |
+| `MAIN_SERVER` | | Only for a second server: the address of the main one, such as `https://example.com` |
+| `PUBLIC_URL` | `RENDER_EXTERNAL_URL` | The address of this server, so that the other one can ask whether it is in use |
 
-`.env` holds Supabase keys, but nothing uses them yet. Neither it nor `data/` is committed.
+Neither `.env` nor `data/` is committed.
 
 ## Put it online
 
@@ -44,10 +47,25 @@ npm start         # the game, /ws and /health, all on PORT
 
 On [Render](https://render.com), make a Web Service from this repository with those two as the build
 and start commands, and leave "Root Directory" empty: the server needs files from `frontend/` too.
-No keys are needed. Accounts are lost at every deploy, unless you add a disk (a paid plan) and set
-`DATA_FILE` to a file on it, such as `/data/cropxey.db`.
+Accounts are lost at every deploy, unless you set the two Supabase keys, or add a disk (a paid plan)
+and set `DATA_FILE` to a file on it, such as `/data/cropxey.db`.
 
-`GET /health` shows how many matches, waiting players and connections there are.
+`GET /health` shows whether players are let in here, and how many matches, waiting players and
+connections there are.
+
+### A second server
+
+A second server takes over while the main one is down. It is the same service once more, with the same
+Supabase keys, and with `MAIN_SERVER` set to the address of the main one. The game tries the main
+server first and then the other one (`SERVERS` in `frontend/src/online.ts`).
+
+Only one of them is on duty and lets players in (`src/duty.ts`), because people can only meet on the
+same server, and because the accounts are one file. The second one refuses everybody as long as the main
+one answers. If it has taken over, it stays on duty until everybody has left, so that no match is cut
+off when the main one is back. Matches are not carried over: whoever was playing is back in the lobby.
+
+On Render's free plan both servers sleep when nobody plays, and take about a minute to wake up. They
+share the 750 free hours of the month, so don't keep them awake with pings.
 
 ## How it works
 
@@ -65,8 +83,8 @@ No keys are needed. Accounts are lost at every deploy, unless you add a disk (a 
   good bots are.
 - Ranks (`frontend/src/shared/ranks.ts`) and the leaderboard only count ranked matches. In a custom
   game friends can play against each other, and nothing is counted.
-- Accounts, ranks and the leaderboard are in one SQLite file. On a host without a permanent disk it is
-  gone after every deploy or restart; set `DATA_FILE` to a path on a disk that stays.
+- Accounts, ranks and the leaderboard are in one SQLite file. `src/backup.ts` keeps a copy of it in
+  Supabase, every 20 seconds and before the server stops.
 - Ziplines are in `frontend/src/shared/ziplines.ts`.
 - Modes, zones and rounds are in `frontend/src/shared/modes.ts`, guns and their magazines
   in `weapons.ts` next to it.

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { rateMatch } from '../../frontend/src/shared/ranks.ts'
@@ -21,32 +21,16 @@ const xpFor = (level: number) => (level - 1) ** 2 * 100
  * signed in to it: the browser keeps the token, and only a hash of it is stored here.
  */
 export class Accounts {
+  /** Whether the file was there before. */
+  readonly existed: boolean
+  private file: string
   private db: DatabaseSync
 
   constructor(file: string) {
+    this.file = file
+    this.existed = existsSync(file)
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
-    this.db = new DatabaseSync(file)
-    this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA foreign_keys = ON;
-      CREATE TABLE IF NOT EXISTS accounts (
-        id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, tag TEXT NOT NULL, skin TEXT NOT NULL,
-        xp INTEGER NOT NULL DEFAULT 0, matches INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, kills INTEGER NOT NULL DEFAULT 0,
-        created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE UNIQUE INDEX IF NOT EXISTS account_names ON accounts (lower(name), tag);
-      -- "a" asked "b"; they are friends once accepted
-      CREATE TABLE IF NOT EXISTS friends (
-        a TEXT NOT NULL REFERENCES accounts (id), b TEXT NOT NULL REFERENCES accounts (id), accepted INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (a, b)
-      );
-      CREATE INDEX IF NOT EXISTS friends_b ON friends (b);
-    `)
-    // Added later: files from before that don't have it yet
-    const columns = this.db.prepare('PRAGMA table_info(accounts)').all()
-    if (!columns.some(({ name }) => name === 'rating')) this.db.exec('ALTER TABLE accounts ADD COLUMN rating INTEGER NOT NULL DEFAULT 0')
-    if (!columns.some(({ name }) => name === 'daily')) this.db.exec('ALTER TABLE accounts ADD COLUMN daily TEXT')
-    this.db.exec('CREATE INDEX IF NOT EXISTS account_ratings ON accounts (rating DESC, wins DESC, kills DESC, created) WHERE matches > 0')
+    this.db = open(file)
   }
 
   /** Finds the account a token belongs to, or creates one. */
@@ -156,9 +140,27 @@ export class Accounts {
     return Number(this.db.prepare('SELECT total_changes() AS n').get()?.n)
   }
 
-  /** Writes a complete copy to a new file. */
-  copyTo(file: string) {
+  /** The contents of a complete accounts file. */
+  copy() {
+    const file = `${this.file}.copy`
+    rmSync(file, { force: true })
     this.db.prepare('VACUUM INTO ?').run(file)
+    const contents = readFileSync(file)
+    rmSync(file, { force: true })
+    return contents
+  }
+
+  /** Replaces everything with such a copy. */
+  replace(contents: Uint8Array) {
+    const fresh = `${this.file}.fresh`
+    writeFileSync(fresh, contents)
+    // Throws if it is damaged, while the old file is still in use
+    open(fresh).close()
+    rmSync(fresh, { force: true })
+    this.db.close()
+    for (const end of ['', '-wal', '-shm']) rmSync(this.file + end, { force: true })
+    writeFileSync(this.file, contents)
+    this.db = open(this.file)
   }
 
   close() {
@@ -192,6 +194,33 @@ export class Accounts {
   private row(id: string) {
     return this.db.prepare('SELECT id, name, tag, skin, xp, matches, wins, kills, rating, daily FROM accounts WHERE id = ?').get(id) as unknown as Row
   }
+}
+
+/** Opens an accounts file, and adds what is missing in it. */
+function open(file: string) {
+  const db = new DatabaseSync(file)
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS accounts (
+      id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, tag TEXT NOT NULL, skin TEXT NOT NULL,
+      xp INTEGER NOT NULL DEFAULT 0, matches INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, kills INTEGER NOT NULL DEFAULT 0,
+      created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS account_names ON accounts (lower(name), tag);
+    -- "a" asked "b"; they are friends once accepted
+    CREATE TABLE IF NOT EXISTS friends (
+      a TEXT NOT NULL REFERENCES accounts (id), b TEXT NOT NULL REFERENCES accounts (id), accepted INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (a, b)
+    );
+    CREATE INDEX IF NOT EXISTS friends_b ON friends (b);
+  `)
+  // Added later: files from before that don't have it yet
+  const columns = db.prepare('PRAGMA table_info(accounts)').all()
+  if (!columns.some(({ name }) => name === 'rating')) db.exec('ALTER TABLE accounts ADD COLUMN rating INTEGER NOT NULL DEFAULT 0')
+  if (!columns.some(({ name }) => name === 'daily')) db.exec('ALTER TABLE accounts ADD COLUMN daily TEXT')
+  db.exec('CREATE INDEX IF NOT EXISTS account_ratings ON accounts (rating DESC, wins DESC, kills DESC, created) WHERE matches > 0')
+  return db
 }
 
 /** How far someone is with the challenges of today. The days in a row end when one is left out. */

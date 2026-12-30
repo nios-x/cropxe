@@ -10,6 +10,7 @@ import { loadMap } from './map.ts'
 import { Matchmaker } from './matchmaker.ts'
 import { Nav } from './nav.ts'
 import { Accounts } from './accounts.ts'
+import { Duty, type DutyOptions } from './duty.ts'
 import { Lobbies } from './lobby.ts'
 import type { Peer } from './player.ts'
 import { Social } from './social.ts'
@@ -93,8 +94,8 @@ class Client implements Peer {
 }
 
 /** Starts the game server. `wait` is how long matchmaking looks for people before adding bots,
- * `data` the file to keep accounts in. */
-export async function startServer({ port, wait, data = ':memory:' }: { port: number; wait?: number; data?: string }) {
+ * `data` the file to keep accounts in, `duty` how to share the work with a second server. */
+export async function startServer({ port, wait, data = ':memory:', duty: options }: { port: number; wait?: number; data?: string; duty?: DutyOptions }) {
   const map = await loadMap()
   const nav = new Nav(new CollisionWorld(map))
   const matchmaker = new Matchmaker(map, nav, { wait })
@@ -109,18 +110,27 @@ export async function startServer({ port, wait, data = ':memory:' }: { port: num
   matchmaker.onFinish = (room) => social.record(room)
   matchmaker.onAbandon = (room, player) => social.abandon(room, player)
 
+  const clients = new Map<WebSocket, Client>()
+  const duty = new Duty(accounts, () => clients.size, () => clients.forEach((_, socket) => socket.terminate()), options)
+
   const app = express()
   app.disable('x-powered-by')
   app.get('/health', (_request, response) => {
-    response.json({ matches: matchmaker.rooms.size, waiting: matchmaker.waiting, players: sockets.clients.size })
+    response.json({ onDuty: duty.on, matches: matchmaker.rooms.size, waiting: matchmaker.waiting, players: sockets.clients.size })
   })
   app.use(website())
 
   const http = createServer(app)
-  const sockets = new WebSocketServer({ server: http, path: '/ws', maxPayload: 1024 })
-  const clients = new Map<WebSocket, Client>()
+  const sockets = new WebSocketServer({
+    server: http,
+    path: '/ws',
+    maxPayload: 1024,
+    // Whoever is turned away tries the other server
+    verifyClient: (_info, answer) => void duty.admit().then((welcome) => answer(welcome, 503)),
+  })
 
   sockets.on('connection', (socket) => {
+    if (!duty.on) return socket.terminate()
     if (sockets.clients.size > MAX_CLIENTS) return socket.close(1013, 'Server is full')
     const client = new Client(socket)
     clients.set(socket, client)
@@ -165,7 +175,8 @@ export async function startServer({ port, wait, data = ':memory:' }: { port: num
         const token = typeof message.token === 'string' ? message.token : null
         const { profile, token: fresh } = accounts.signIn(token, cleanName(message.name), isSkinId(message.skin) ? message.skin : client.skin)
         client.use(profile)
-        client.send({ t: 'account', me: profile, token: fresh })
+        // Without the real accounts, the browser has to hold on to the token it has
+        client.send({ t: 'account', me: profile, token: duty.trusted ? fresh : undefined })
         social.arrive(client)
         break
       }
@@ -255,7 +266,10 @@ export async function startServer({ port, wait, data = ':memory:' }: { port: num
     port: typeof address === 'object' && address ? address.port : port,
     matchmaker,
     accounts,
+    /** Saves the accounts for the last time. Call this before close(). */
+    retire: () => duty.retire(),
     close() {
+      duty.stop()
       clearInterval(ticker)
       clearInterval(heartbeat)
       clearInterval(news)
