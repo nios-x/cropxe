@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from 'react'
 
 const LOOKS = {
   /** The one thing to do here. */
@@ -6,15 +6,23 @@ const LOOKS = {
   plain: 'bg-ink/80 text-white hover:bg-slate-700 active:translate-y-px aria-pressed:bg-white aria-pressed:text-ink disabled:text-slate-400',
   quiet: 'text-slate-200 hover:bg-white/15 hover:text-white',
 }
-type Props = ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof LOOKS }
+type Look = { look?: keyof typeof LOOKS }
+type Props = ButtonHTMLAttributes<HTMLButtonElement> & Look
+const BUTTON = 'cut pointer-events-auto min-h-11 px-4 font-semibold transition-colors duration-150'
 
 export const Button = ({ look = 'plain', className = '', ...props }: Props) => (
-  <button type="button" className={`cut pointer-events-auto min-h-11 px-4 font-semibold transition-colors duration-150 disabled:cursor-default ${LOOKS[look]} ${className}`} {...props} />
+  <button type="button" className={`${BUTTON} disabled:cursor-default ${LOOKS[look]} ${className}`} {...props} />
+)
+
+/** A link that looks like a button. */
+export const ButtonLink = ({ look = 'plain', className = '', ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & Look) => (
+  <a className={`${BUTTON} ${LOOKS[look]} ${className}`} {...props} />
 )
 
 const ICONS = {
   settings: 'M4 7h9m5 0h2M4 17h2m5 0h9M15.5 4.5v5m-7 5v5',
   friends: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9c0-3.5 2.5-6 6-6s6 2.500 6 6m1-9.500a3 3 0 0 0 0-6M18 14.500c2 .8 3 2.800 3 5.500',
+  download: 'M12 4v11m-5-4.500 5 5 5-5M4 20h16',
   swap: 'M7 4v15m0 0-3-3m3 3 3-3M17 20V5m0 0-3 3m3-3 3 3',
   link: 'M10 14l4-4M8.500 11 6 13.500a3.200 3.200 0 0 0 4.500 4.500l2.500-2.500M15.500 13l2.500-2.500A3.200 3.200 0 0 0 13.500 6L11 8.500',
   plus: 'M12 5v14M5 12h14',

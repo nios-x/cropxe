@@ -15,10 +15,13 @@ import type { Friend, LobbyMember } from './shared/protocol'
 import { LEADS, SKINS, SKIN_IDS, type SkinId } from './shared/skins'
 import { stage } from './stage'
 import { game, useGame } from './store'
-import { Button, Icon, Wordmark } from './ui'
+import { Button, ButtonLink, Icon, Wordmark } from './ui'
 
 type Sheet = 'agents' | 'friends' | 'leaderboard' | 'settings' | null
 const roomy = matchMedia('(min-width: 64rem) and (min-height: 36rem)')
+
+/** There is an app for Windows, made in ../../desktop. No need for it when this already runs in it. */
+const canInstall = navigator.userAgent.includes('Windows') && !('__TAURI_INTERNALS__' in window)
 
 /** The lobby: your party, and everything to get into a match with them. */
 export function Home() {
@@ -61,6 +64,11 @@ export function Home() {
           <Creator className="on-scene mt-1 text-xs roomy:text-sm" />
         </div>
         <Ping className="on-scene mr-1 text-sm roomy:text-base" />
+        {canInstall && (
+          <ButtonLink href="/Cropxe-Setup.exe" download title="Download Cropxe for Windows" className="flex items-center gap-2 px-3!">
+            <Icon name="download" /><span className="tight:sr-only">Download</span>
+          </ButtonLink>
+        )}
         <Me />
         <Button aria-label="Agents" aria-pressed={sheet === 'agents'} className="px-3! roomy:hidden" onClick={() => toggle('agents')}><Icon name="agent" /></Button>
         <Button aria-label="Leaderboard" aria-pressed={sheet === 'leaderboard'} className="px-3!" onClick={() => toggle('leaderboard')}><Icon name="trophy" /></Button>

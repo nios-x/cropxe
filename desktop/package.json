@@ -1,0 +1,14 @@
+{
+  "name": "cropxe-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "postbuild": "node publish.mjs",
+    "icon": "tauri icon ../frontend/public/favicon.svg"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

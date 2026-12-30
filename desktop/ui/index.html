@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Cropxe</title>
+    <style>
+      @font-face { font-family: 'Dune Rise'; src: url('dune-rise.ttf'); }
+      body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: 1.5rem; background: #0b1526; color: #fff; font: 1rem system-ui, sans-serif; user-select: none; }
+      h1 { margin: 0; font: 9vw/1 'Dune Rise', sans-serif; }
+      p { margin: 0; color: #cbd5e1; }
+      button { padding: 0.75rem 2rem; border: 0; background: #ffc933; color: #0b1526; font: 600 1rem system-ui, sans-serif; cursor: pointer; }
+      button:hover, button:focus-visible { background: #fff; }
+    </style>
+  </head>
+  <body>
+    <h1 aria-label="Cropxe">CRoPXe</h1>
+    <p role="status">Connecting…</p>
+    <button hidden>Try again</button>
+    <script>
+      const GAME = 'https://cropxe.rwaft.live/'
+      const status = document.querySelector('p')
+      const button = document.querySelector('button')
+
+      /** Opens the game once it answers, so nobody ends up on the webview's own error page. */
+      async function connect() {
+        button.hidden = true
+        status.textContent = 'Connecting…'
+        for (let attempt = 0; attempt < 4; attempt++) {
+          try {
+            await fetch(GAME, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(15000) })
+            return location.replace(GAME)
+          } catch {
+            await new Promise((resolve) => setTimeout(resolve, 1000))
+          }
+        }
+        status.textContent = 'Could not reach Cropxe. Check your internet connection.'
+        button.hidden = false
+        button.focus()
+      }
+      button.onclick = connect
+      connect()
+    </script>
+  </body>
+</html>
