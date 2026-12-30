@@ -22,7 +22,8 @@ export type ClientMessage =
   | { t: 'lobby'; code: string | null }
   | { t: 'ready'; ready: boolean }
   | { t: 'switchSide' }
-  /** Only the host can do these. */
+  /** Only the host can do these. `open` is for a ranked match, otherwise it is a custom game. */
+  | { t: 'moveMember'; id: number }
   | { t: 'setup'; mode: ModeId; open: boolean }
   | { t: 'start' }
   /** `name` as in Sam#1234. */
@@ -45,14 +46,16 @@ export type Profile = {
   matches: number
   wins: number
   kills: number
+  /** See ranks.ts. */
+  rating: number
 }
-export type Friend = { id: string; name: string; tag: string; skin: SkinId; level: number; status: 'offline' | 'online' | 'playing' }
+export type Friend = { id: string; name: string; tag: string; skin: SkinId; level: number; rating: number; status: 'offline' | 'online' | 'playing' }
 
-export type LobbyMember = { id: number; account: string | null; name: string; level: number; skin: SkinId; side: number; ready: boolean; playing: boolean }
+export type LobbyMember = { id: number; account: string | null; name: string; level: number; rating: number; skin: SkinId; side: number; ready: boolean; playing: boolean }
 export type LobbyInfo = {
   code: string
   mode: ModeId
-  /** Strangers may take the empty places; otherwise bots do. */
+  /** Ranked: strangers may take the empty places. Otherwise a custom game among the members, with bots. */
   open: boolean
   /** Looking for other players. */
   searching: boolean
@@ -67,6 +70,8 @@ export type ServerMessage =
   | { t: 'friends'; friends: Friend[]; requests: Friend[] }
   | { t: 'invite'; from: string; code: string }
   | { t: 'notice'; message: string }
+  /** How your rating changed with the match that has just ended. */
+  | { t: 'rated'; before: number; after: number }
   | ({ t: 'lobby' } & LobbyInfo)
   | { t: 'pong'; sent: number; now: number }
   | { t: 'error'; message: string }
@@ -152,6 +157,7 @@ export type PlayerState = {
   /** Falling from the sky, perhaps already with an open parachute. */
   dropping: boolean
   parachute: boolean
+  zipping: boolean
 }
 
 export type Snapshot = {
@@ -167,9 +173,9 @@ export type Snapshot = {
   players: PlayerState[]
 }
 
-const BODY_VALUES = 7
+const BODY_VALUES = 8
 const BODY_AT = 18
-const FLAG = { weapon: 7, reloading: 8, dropping: 16, parachute: 32, beaming: 128 }
+const FLAG = { weapon: 7, reloading: 8, dropping: 16, parachute: 32, zipping: 64, beaming: 128 }
 
 export function encodeSnapshot({ time, ack, body, health, walls, armour, guns, players }: Snapshot) {
   const header = BODY_AT + BODY_VALUES * 8
@@ -186,7 +192,7 @@ export function encodeSnapshot({ time, ack, body, health, walls, armour, guns, p
   players.forEach((p, i) => {
     const at = header + i * PLAYER_SIZE
     view.setUint8(at, p.id)
-    view.setUint8(at + 1, p.weapon | (p.reloading ? FLAG.reloading : 0) | (p.dropping ? FLAG.dropping : 0) | (p.parachute ? FLAG.parachute : 0) | (p.beaming ? FLAG.beaming : 0))
+    view.setUint8(at + 1, p.weapon | (p.reloading ? FLAG.reloading : 0) | (p.dropping ? FLAG.dropping : 0) | (p.parachute ? FLAG.parachute : 0) | (p.zipping ? FLAG.zipping : 0) | (p.beaming ? FLAG.beaming : 0))
     view.setUint8(at + 2, p.health === null ? UNKNOWN_HEALTH : Math.ceil(p.health))
     view.setUint8(at + 3, Math.round(p.height * 100))
     view.setInt16(at + 4, Math.round(p.x * 100))
@@ -219,6 +225,7 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot {
         reloading: (flags & FLAG.reloading) !== 0,
         dropping: (flags & FLAG.dropping) !== 0,
         parachute: (flags & FLAG.parachute) !== 0,
+        zipping: (flags & FLAG.zipping) !== 0,
         beaming: (flags & FLAG.beaming) !== 0,
         health: health === UNKNOWN_HEALTH ? null : health,
         height: view.getUint8(at + 3) / 100,

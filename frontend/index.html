@@ -4,17 +4,27 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cropxey</title>
+    <title>Cropxe</title>
     <link rel="preload" as="image" type="image/webp" href="/ig_sxoo.webp" fetchpriority="high" />
     <!-- Here rather than in index.css, so that there is something to see before anything else has loaded -->
     <style>
       body { margin: 0; background: #0f172a; }
-      .loading { position: absolute; inset: 0; background: radial-gradient(ellipse 36rem 70vh at 50% 46%, #5f86a8, #24405e 45%, #0f172a 100%); }
-      .loading img { position: absolute; left: 50%; bottom: 9vh; height: 80vh; translate: -50%; }
+      .loading { position: absolute; inset: 0; overflow: hidden; background: #0b1526; color: #fff; }
+      .loading::before { content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, #8fc7ea, #3f7fb0 45%, #173a5c); clip-path: polygon(56% 0, 92% 0, 74% 100%, 38% 100%); }
+      .loading::after { content: ''; position: absolute; inset: 0; background: #ffd23d; clip-path: polygon(93.5% 0, 95% 0, 77% 100%, 75.5% 100%); }
+      .loading img { position: absolute; z-index: 1; left: 66%; bottom: -34vh; width: auto; max-width: none; height: 128vh; translate: -50%; }
+      .loading .shade { position: absolute; z-index: 2; inset: 55% 0 0; background: linear-gradient(transparent, #0b1526 88%); }
+      .loading svg { position: absolute; z-index: 3; left: 6vw; top: 50%; width: 38vw; translate: 0 -50%; }
+      @media (max-aspect-ratio: 1) {
+        .loading::before { clip-path: polygon(30% 0, 100% 0, 78% 100%, 0 100%); }
+        .loading::after { clip-path: none; height: 0; }
+        .loading img { left: 50%; bottom: -6vh; height: 92vh; }
+        .loading svg { left: 6vw; top: auto; bottom: 8.5rem; width: 62vw; translate: none; }
+      }
     </style>
   </head>
   <body>
-    <div id="root"><div class="loading"><img src="/ig_sxoo.webp" alt="ig_sxoo" width="720" height="1440" style="width: auto" /></div></div>
+    <div id="root"><div class="loading"><img src="/ig_sxoo.webp" alt="ig_sxoo" width="720" height="1440" /><div class="shade"></div><svg viewBox="0 0 407 80" fill="none" stroke="currentColor" stroke-width="15" role="img" aria-label="Cropxe"><path d="M56 8H20L7 21V59L20 72H56" transform="translate(0)"/><path d="M7 80V8H43L52 17V36L43 45H7M29 45 53 80" transform="translate(70.5)"/><path d="M20 8H40L53 21V59L40 72H20L7 59V21Z" transform="translate(141)"/><path d="M7 80V8H43L53 18V39L43 49H7" transform="translate(211.5)"/><path d="M6 1 54 79M54 1 6 79" transform="translate(282)"/><path d="M54 8H7V72H54M7 40H46" transform="translate(352.5)"/></svg></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

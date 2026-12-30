@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useProgress } from '@react-three/drei'
 import { audio } from './audio'
 import { controls } from './controls'
+import { useDownloaded } from './loading'
 import { online } from './online'
 import { Ping } from './Ping'
+import { RankBadge, RankProgress } from './Rank'
+import { isTouch } from './settings'
 import { SettingsPanel } from './SettingsPanel'
 import { MODES, placesIn, type ModeId } from './shared/modes'
 import type { Friend, LobbyMember } from './shared/protocol'
@@ -74,15 +77,39 @@ export function Home() {
   )
 }
 
-/** The first lead, until the island is there. index.html shows the same picture even earlier. */
+const TIPS = isTouch
+  ? ['Every agent plays the same, so pick the one you like.', 'A gloo wall stops bullets. Put one up while you reload.', 'The knife makes you run faster.', 'Crouch to make your shots land closer together.']
+  : ['Press V for the knife. You run faster with it in your hand.', 'Right-click with the knife to stab. From behind it does double damage.', 'Press Q for a gloo wall. It stops bullets while you reload.', 'Want to fight your friends? Pick Custom and put them on the other team.', 'In a battleground you land with only a knife. Look for guns on the ground.']
+
+/** Covers everything until the island is there. index.html shows the same picture even earlier. */
 function Loading() {
   const ready = useGame((state) => state.ready)
+  const loaded = useDownloaded()
   const [gone, setGone] = useState(ready)
+  const [tip, setTip] = useState(() => Math.floor(Math.random() * TIPS.length))
+  // More files turn up while the first ones load, but the bar never goes back
+  const [furthest, setFurthest] = useState(0)
+  // Drawing everything for the first time takes a moment too
+  const progress = ready ? 100 : loaded * 92
+  if (progress > furthest) setFurthest(progress)
+  useEffect(() => {
+    if (gone) return
+    const timer = setInterval(() => setTip((tip) => (tip + 1) % TIPS.length), 5000)
+    return () => clearInterval(timer)
+  }, [gone])
   if (gone) return null
   return (
-    <div className={`loading -z-10 transition-opacity duration-500 ${ready ? 'opacity-0' : ''}`} onTransitionEnd={() => setGone(true)}>
-      <img src="/ig_sxoo.webp" alt="" width={720} height={1440} style={{ width: 'auto' }} className="max-w-none" />
-      <p className="on-scene condensed absolute left-4 top-20 text-4xl font-bold roomy:hidden" style={{ color: SKINS[LEADS[0]].color }}>{SKINS[LEADS[0]].name}</p>
+    <div className={`loading z-50 transition-opacity duration-500 ${ready ? 'opacity-0' : 'pointer-events-auto'}`} onTransitionEnd={(e) => e.target === e.currentTarget && setGone(true)}>
+      <img src="/ig_sxoo.webp" alt="" width={720} height={1440} />
+      <div className="shade" />
+      <Wordmark className="" />
+      <div role="status" className="absolute inset-x-[6vw] bottom-6 z-10 roomy:bottom-10">
+        <div className="flex items-end justify-between gap-6">
+          <p className="min-h-[2lh] max-w-xl content-end text-balance text-base roomy:text-lg">{TIPS[tip]}</p>
+          <p className="condensed text-4xl font-bold leading-none tabular-nums roomy:text-6xl">{Math.round(furthest)}%</p>
+        </div>
+        <div className="mt-3 h-1.5 bg-white/20"><div className="h-full bg-sun transition-[width] duration-300" style={{ width: `${furthest}%` }} /></div>
+      </div>
     </div>
   )
 }
@@ -123,6 +150,7 @@ function Me() {
   }
   return (
     <Button className="flex items-center gap-2.5 px-3! py-1 text-left" onClick={() => setEditing(true)} title="Change your name">
+      {me && <RankBadge rating={me.rating} className="size-8 max-sm:hidden" />}
       <span>
         <span className="block leading-tight">{name || 'Choose a name'}{me && <span className="font-normal text-slate-300">#{me.tag}</span>}</span>
         {me && (
@@ -178,7 +206,7 @@ function Party({ onInvite }: { onInvite: () => void }) {
       {Array.from({ length: free }, (_, i) => (
         <div key={members[i]?.id ?? `free${i}`} ref={(label) => void (labels.current[i] = label)} className="absolute left-0 top-0 grid justify-items-center">
           {members[i] ? (
-            <MemberLabel member={members[i]} host={members[i] === lobby.members[0]} you={i === 0} teams={MODES[lobby.mode].teams === 2 && members.length > 1} />
+            <MemberLabel member={members[i]} host={members[i] === lobby.members[0]} teams={!lobby.open && MODES[lobby.mode].teams === 2} />
           ) : (
             <Button aria-label="Invite a friend" title="Invite a friend" className="mt-[35%] translate-y-full px-3! opacity-80 hover:opacity-100" onClick={() => {
               void copyInvite()
@@ -193,16 +221,17 @@ function Party({ onInvite }: { onInvite: () => void }) {
   )
 }
 
-function MemberLabel({ member: { name, side, ready, playing }, host, you, teams }: { member: LobbyMember; host: boolean; you: boolean; teams: boolean }) {
+const SIDES = [{ name: 'Blue team', color: '#9fdcff' }, { name: 'Red team', color: '#ffb199' }]
+
+function MemberLabel({ member: { name, side, ready, playing, rating }, host, teams }: { member: LobbyMember; host: boolean; teams: boolean }) {
   const state = playing ? 'In a match' : host ? 'Host' : ready ? 'Ready' : 'Not ready'
   return (
     <div className="on-scene max-w-full text-center leading-tight">
-      <p className="truncate text-lg font-bold">{name}</p>
+      <p className="flex items-center justify-center gap-1.5 text-lg font-bold"><RankBadge rating={rating} /><span className="truncate">{name}</span></p>
       <p className={`text-sm font-semibold ${ready ? 'text-[#7df0a0]' : ''}`}>
         {state}
-        {teams && <span style={{ color: side ? '#ffb199' : '#9fdcff' }}> · Team {side + 1}</span>}
+        {teams && <span style={{ color: SIDES[side].color }}> · {SIDES[side].name}</span>}
       </p>
-      {teams && you && <button className="pointer-events-auto min-h-8 text-sm underline underline-offset-4 hover:text-sun" onClick={() => online.switchSide()}>Switch team</button>}
     </div>
   )
 }
@@ -233,8 +262,9 @@ function Agents() {
           </label>
         ))}
       </div>}
+      {ready && me && <RankProgress rating={me.rating} className="on-scene mt-4" />}
       {me && me.matches > 0 && (
-        <p className="on-scene mt-4 tabular-nums">
+        <p className="on-scene mt-3 tabular-nums">
           {me.matches} {me.matches === 1 ? 'match' : 'matches'}, {me.wins} won<br />{me.kills} {me.kills === 1 ? 'kill' : 'kills'}
         </p>
       )}
@@ -307,7 +337,7 @@ function FriendRow({ person, detail, children }: { person: Friend; detail: strin
       {faces && <img src={faces[person.skin]} alt="" className="size-full" />}
     </span>
     <span className="mr-auto min-w-0 leading-tight">
-      <span className="block truncate font-semibold">{person.name}</span>
+      <span className="flex items-center gap-1 font-semibold"><span className="truncate">{person.name}</span><RankBadge rating={person.rating} className="size-5" /></span>
       <span className={`text-sm ${person.status === 'online' ? 'text-[#7df0a0]' : ''}`}>{detail}</span>
     </span>
     {children}
@@ -420,6 +450,17 @@ function Modes({ editable }: { editable: boolean }) {
   const { mode, open } = lobby
   return (
     <>
+      <div role="radiogroup" aria-label="Kind of match" className={`mb-1.5 flex gap-1.5 ${editable ? 'pointer-events-auto' : ''}`}>
+        {[true, false].map((ranked) => (
+          <label key={String(ranked)} className={`cut flex min-h-9 items-center px-4 font-semibold has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 ${open === ranked ? 'bg-white text-ink' : editable ? 'cursor-pointer bg-ink/80 hover:bg-slate-700' : 'hidden'}`}>
+            <input type="radio" name="kind" className="sr-only" disabled={!editable} checked={open === ranked} onChange={() => {
+              audio.click()
+              online.setup(mode, ranked)
+            }} />
+            {ranked ? 'Ranked' : 'Custom'}
+          </label>
+        ))}
+      </div>
       <div role="radiogroup" aria-label="Mode" className="-ml-2 flex flex-wrap items-baseline">
         {(Object.keys(MODES) as ModeId[]).map((id) => (
           <label key={id} className={`on-scene condensed pointer-events-auto px-2 text-2xl font-bold uppercase leading-tight has-focus-visible:outline-2 roomy:text-4xl ${mode === id ? 'text-sun' : editable ? 'cursor-pointer text-white/75 hover:text-white' : 'hidden'}`}>
@@ -433,13 +474,47 @@ function Modes({ editable }: { editable: boolean }) {
       </div>
       <p className="on-scene mt-0.5 max-sm:text-sm">
         {MODES[mode].description}{' '}
-        {editable ? (
-          <button className="pointer-events-auto min-h-8 underline underline-offset-4 hover:text-sun" onClick={() => online.setup(mode, !open)}>
-            {open ? 'Other players can join' : 'Only your lobby and bots'}
-          </button>
-        ) : open ? 'Other players can join.' : 'Only your lobby and bots.'}
+        {open ? 'Against other players.' : MODES[mode].teams === 2 ? 'Play against your friends.' : 'Just your lobby and bots.'}
       </p>
+      {!open && MODES[mode].teams === 2 && <Teams />}
     </>
+  )
+}
+
+/** Who plays against whom in a custom game. Press a name to put them on the other team. */
+function Teams() {
+  const { members, mode, you } = useGame((state) => state.lobby)!
+  const { teamSize } = MODES[mode]
+  const host = members[0].id === you
+  return (
+    <div className="mt-2 flex flex-col gap-1.5">
+      {SIDES.map(({ name, color }, side) => {
+        const team = members.filter((member) => member.side === side)
+        const full = members.length - team.length >= teamSize
+        const free = teamSize - team.length
+        return (
+          <div key={name} role="group" aria-label={name} className="flex flex-wrap items-center gap-1.5">
+            <b className="on-scene w-20" style={{ color }}>{name}</b>
+            {team.map((member) => {
+              const mine = member.id === you
+              return (
+                <button
+                  key={member.id}
+                  disabled={full || !(mine || host)}
+                  title={full ? 'The other team is full' : 'Move to the other team'}
+                  className="cut pointer-events-auto flex min-h-8 max-w-40 items-center gap-1.5 bg-ink/80 px-3 text-sm font-semibold enabled:hover:bg-slate-700 disabled:cursor-default"
+                  onClick={() => (mine ? online.switchSide() : online.moveMember(member.id))}
+                >
+                  <span className="truncate">{member.name}</span>
+                  {!full && (mine || host) && <Icon name="swap" className="size-4" />}
+                </button>
+              )
+            })}
+            {free > 0 && <span className="on-scene text-sm">{team.length > 0 && '+ '}{free === 1 ? 'a bot' : `${free} bots`}</span>}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 

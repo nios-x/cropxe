@@ -53,6 +53,7 @@ export function Hud() {
         </>
       )}
       {!dead && !dropping && <Weapons />}
+      {!dead && !isTouch && <ZiplineHint />}
       {isTouch && playing && (
         <Button aria-label="Pause" className="absolute left-32 top-3 px-3!" onClick={() => controls.release()}><Icon name="pause" /></Button>
       )}
@@ -252,6 +253,15 @@ function PlayerName({ id }: { id: number }) {
   return <b style={{ color: id === you ? '#ffffff' : friend ? FRIEND : ENEMY }}>{id === you ? 'You' : player.name}</b>
 }
 
+function ZiplineHint() {
+  const zip = useGame((state) => state.zip)
+  return zip && (
+    <p className={`absolute inset-x-0 top-[62%] flex items-center justify-center gap-2 text-lg font-semibold ${shadow}`} role="status">
+      {zip === 'near' ? <><Key>F</Key> Ride the zipline</> : <><Key>Space</Key> Let go</>}
+    </p>
+  )
+}
+
 function Banner() {
   const startsAt = useGame((state) => state.startsAt)
   const round = useGame((state) => state.round)
@@ -410,7 +420,7 @@ const Key = ({ children }: { children: string }) => (
 )
 
 const KEYS = [
-  ['WASD', 'Move'], ['Space', 'Jump'], ['Shift', 'Crouch'], ['R', 'Reload'], ['Q', 'Gloo wall'], ['1–6', 'Guns'], ['V', 'Knife'], ['Click', 'Fire or slash'], ['Right-click', 'Aim or stab'],
+  ['WASD', 'Move'], ['Space', 'Jump'], ['Shift', 'Crouch'], ['R', 'Reload'], ['Q', 'Gloo wall'], ['F', 'Zipline'], ['1–6', 'Guns'], ['V', 'Knife'], ['Y', 'Inspect'], ['Click', 'Fire or slash'], ['Right-click', 'Aim or stab'],
 ]
 
 /** Shown while the mouse is free. A click anywhere outside the settings goes on with the game. */

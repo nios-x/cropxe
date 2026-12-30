@@ -21,6 +21,8 @@ type State = {
   /** Round trip to the server, in milliseconds. */
   ping: number
   me: Profile | null
+  /** Your rating before and after the last match, if it was a ranked one. */
+  rated: { before: number; after: number } | null
   lobby: LobbyInfo | null
   friends: Friend[]
   requests: Friend[]
@@ -39,6 +41,8 @@ type State = {
   reloading: boolean
   /** Falling from the sky at the start of a battleground. */
   drop: 'fall' | 'parachute' | null
+  /** A zipline is within reach, or you are on it. */
+  zip: 'near' | 'riding' | null
 
   mode: ModeId | null
   you: number
@@ -68,6 +72,7 @@ type State = {
 }
 
 let state: State = {
+  zip: null,
   screen: 'home',
   ready: false,
   faces: null,
@@ -75,6 +80,7 @@ let state: State = {
   online: false,
   ping: 0,
   me: null,
+  rated: null,
   lobby: null,
   friends: [],
   requests: [],

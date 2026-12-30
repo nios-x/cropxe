@@ -2,10 +2,11 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { rateMatch } from '../../frontend/src/shared/ranks.ts'
 import type { Friend, Profile } from '../../frontend/src/shared/protocol.ts'
 import { isSkinId, type SkinId } from '../../frontend/src/shared/skins.ts'
 
-type Row = { id: string; name: string; tag: string; skin: string; xp: number; matches: number; wins: number; kills: number }
+type Row = { id: string; name: string; tag: string; skin: string; xp: number; matches: number; wins: number; kills: number; rating: number }
 
 const XP = { match: 50, kill: 20, win: 100 }
 const MAX_FRIENDS = 100
@@ -40,6 +41,9 @@ export class Accounts {
       );
       CREATE INDEX IF NOT EXISTS friends_b ON friends (b);
     `)
+    // Added later: files from before that don't have it yet
+    const columns = this.db.prepare('PRAGMA table_info(accounts)').all()
+    if (!columns.some(({ name }) => name === 'rating')) this.db.exec('ALTER TABLE accounts ADD COLUMN rating INTEGER NOT NULL DEFAULT 0')
   }
 
   /** Finds the account a token belongs to, or creates one. */
@@ -60,15 +64,23 @@ export class Accounts {
   }
 
   profile(id: string): Profile {
-    const { xp, name, tag, matches, wins, kills, ...row } = this.row(id)
+    const { xp, name, tag, matches, wins, kills, rating, ...row } = this.row(id)
     const level = levelOf(xp)
     const progress = (xp - xpFor(level)) / (xpFor(level + 1) - xpFor(level))
-    return { id, name, tag, skin: skinOf(row.skin), level, progress, matches, wins, kills }
+    return { id, name, tag, skin: skinOf(row.skin), level, progress, matches, wins, kills, rating }
   }
 
   record(id: string, won: boolean, kills: number) {
     const xp = XP.match + kills * XP.kill + (won ? XP.win : 0)
     this.db.prepare('UPDATE accounts SET matches = matches + 1, wins = wins + ?, kills = kills + ?, xp = xp + ? WHERE id = ?').run(Number(won), kills, xp, id)
+  }
+
+  /** Changes the rating after a ranked match. */
+  rate(id: string, outcome: Parameters<typeof rateMatch>[1]) {
+    const { rating: before } = this.row(id)
+    const after = rateMatch(before, outcome)
+    this.db.prepare('UPDATE accounts SET rating = ? WHERE id = ?').run(after, id)
+    return { before, after }
   }
 
   /** Asks for friendship, or accepts if the other one asked first. Returns what to tell the player. */
@@ -116,8 +128,8 @@ export class Accounts {
 
   private people(query: string, ...values: string[]): Omit<Friend, 'status'>[] {
     return this.db.prepare(query).all(...values).map((found) => {
-      const { id, name, tag, skin, xp } = this.row(String(found.id))
-      return { id, name, tag, skin: skinOf(skin), level: levelOf(xp) }
+      const { id, name, tag, skin, xp, rating } = this.row(String(found.id))
+      return { id, name, tag, skin: skinOf(skin), level: levelOf(xp), rating }
     })
   }
 
@@ -139,7 +151,7 @@ export class Accounts {
   }
 
   private row(id: string) {
-    return this.db.prepare('SELECT id, name, tag, skin, xp, matches, wins, kills FROM accounts WHERE id = ?').get(id) as unknown as Row
+    return this.db.prepare('SELECT id, name, tag, skin, xp, matches, wins, kills, rating FROM accounts WHERE id = ?').get(id) as unknown as Row
   }
 }
 

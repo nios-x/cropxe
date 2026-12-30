@@ -9,6 +9,7 @@ import { GroundLoot } from './groundLoot'
 import { GunRig } from './GunRig'
 import { useGuns } from './guns'
 import { LiteLoader } from './lite'
+import { countDownload } from './loading'
 import { LobbyStage } from './LobbyStage'
 import { LocalPlayer } from './localPlayer'
 import { online } from './online'
@@ -22,6 +23,7 @@ import { useSettings } from './settings'
 import { game } from './store'
 import { Sun } from './Sun'
 import { WeaponFx } from './weaponFx'
+import { Ziplines } from './Ziplines'
 import { ZoneWall } from './ZoneWall'
 
 const ICE = new THREE.Color('#8fe3ff')
@@ -30,9 +32,9 @@ const UP = new THREE.Vector3(0, 1, 0)
 export function Scene() {
   const { graphics } = useSettings()
   const low = graphics === 'low'
-  const gltf = useLoader(low ? LiteLoader : GLTFLoader, MAP_URL)
+  const gltf = useLoader(low ? LiteLoader : GLTFLoader, MAP_URL, undefined, countDownload('map'))
   const guns = useGuns()
-  const [people, lite] = useLoader(GLTFLoader, [AGENTS_URL, AGENTS_LITE_URL])
+  const [people, lite] = useLoader(GLTFLoader, [AGENTS_URL, AGENTS_LITE_URL], undefined, countDownload('agents'))
   agents.far ??= readAgents(people.scene)
   agents.lite ??= readAgents(lite.scene)
   const scenery = useMemo(() => (low ? buildLiteScenery : buildScenery)(gltf.scene, MAP_POSITION), [gltf, low])
@@ -76,6 +78,7 @@ export function Scene() {
       <primitive object={scenery} />
       <Sun />
       <ZoneWall />
+      <Ziplines />
       <GroundLoot guns={guns.others} />
       <Player local={local} walls={walls} world={world} />
       <Characters fx={fx} world={world} local={local} guns={guns.others} />

@@ -31,10 +31,10 @@ export function Sun() {
     <directionalLight
       ref={light}
       color="#fff0d8"
-      intensity={3}
+      intensity={graphics === 'high' ? 3.5 : 3}
       castShadow={graphics !== 'low'}
       shadow-autoUpdate={false}
-      shadow-mapSize={graphics === 'high' ? [2048, 2048] : [1024, 1024]}
+      shadow-mapSize={graphics === 'high' ? [4096, 4096] : [1024, 1024]}
       shadow-bias={-0.0004}
       shadow-normalBias={0.06}
     >

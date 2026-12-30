@@ -225,6 +225,13 @@ class GameAudio {
     this.rush.gain.setTargetAtTime(strength * 0.5, context.currentTime, 0.15)
   }
 
+  /** Getting on a zipline, or off it. */
+  zip(on: boolean) {
+    const out = this.output(undefined, 1)
+    if (!out) return
+    this.noise(out, { filter: 'bandpass', from: on ? 900 : 2600, to: on ? 3600 : 700, q: 3, time: on ? 0.5 : 0.22, gain: 0.45 })
+  }
+
   wallRaise(at: Point) {
     const out = this.output(at, 3.5)
     if (!out) return

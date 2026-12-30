@@ -293,6 +293,8 @@ export function keepInFront(material: THREE.Material) {
 export const gradeShader = {
   uniforms: {
     tDiffuse: { value: null },
+    uRich: { value: 0 },
+    uPixel: { value: new THREE.Vector2() },
     uKick: { value: 0 },
     uAspect: { value: 1 },
     uScope: { value: 0 },
@@ -307,7 +309,8 @@ export const gradeShader = {
   `,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
-    uniform float uKick, uAspect, uScope;
+    uniform float uKick, uAspect, uScope, uRich;
+    uniform vec2 uPixel;
     uniform vec3 uScopeColor;
     varying vec2 vUv;
     float stroke(float distance, float width) {
@@ -326,6 +329,16 @@ export const gradeShader = {
         texture2D(tDiffuse, uv).g,
         texture2D(tDiffuse, uv - shift).b
       );
+      if (uRich > 0.0) {
+        // Crisper, with more contrast, cool shadows and warm light
+        vec3 around = texture2D(tDiffuse, uv + vec2(uPixel.x, 0.0)).rgb + texture2D(tDiffuse, uv - vec2(uPixel.x, 0.0)).rgb
+          + texture2D(tDiffuse, uv + vec2(0.0, uPixel.y)).rgb + texture2D(tDiffuse, uv - vec2(0.0, uPixel.y)).rgb;
+        color = max(color + clamp((color - around * 0.25) * 0.3, -0.05, 0.05), 0.0);
+        color = 0.2 * pow(color / 0.2, vec3(1.07));
+        float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+        color = max(mix(vec3(luma), color, 1.08), 0.0);
+        color *= mix(vec3(0.93, 0.99, 1.1), vec3(1.05, 1.0, 0.94), smoothstep(0.02, 0.7, luma));
+      }
       color *= 1.0 - r2 * 0.55;
 
       if (uScope > 0.0) {

@@ -127,6 +127,6 @@ function yourself(id: number, { seen, body, control }: LocalPlayer): PlayerState
   const { x, y, z } = seen
   return {
     id, x, y, z, height: body.eyeHeight, yaw: viewYaw(), pitch: 0, health: null, weapon: control.weapon,
-    beaming: false, reloading: false, dropping: body.dropping, parachute: body.parachute,
+    beaming: false, reloading: false, dropping: body.dropping, parachute: body.parachute, zipping: body.zipping,
   }
 }

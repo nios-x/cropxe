@@ -14,6 +14,8 @@ export const BUTTON = {
   aim: 128,
   wall: 256,
   reload: 512,
+  /** Gets you on a zipline, and off it. */
+  use: 1024,
 } as const
 
 const STEERING = BUTTON.forward | BUTTON.back | BUTTON.left | BUTTON.right | BUTTON.jump
@@ -35,7 +37,7 @@ export function stepMovement(body: PlayerBody, { buttons, yaw, weapon }: Input) 
   const cos = Math.cos(yaw)
   direction.set(x * cos - z * sin, 0, -x * sin - z * cos)
   if (x && z) direction.multiplyScalar(Math.SQRT1_2)
-  body.update(TICK, direction, has(BUTTON.jump) === 1, has(BUTTON.crouch) === 1, weapon === MELEE ? KNIFE_PACE : 1)
+  body.update(TICK, direction, has(BUTTON.jump) === 1, has(BUTTON.crouch) === 1, weapon === MELEE ? KNIFE_PACE : 1, has(BUTTON.use) === 1, yaw)
 }
 
 export const aimDirection = (yaw: number, pitch: number) =>

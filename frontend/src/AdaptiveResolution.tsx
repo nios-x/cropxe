@@ -9,6 +9,8 @@ const SMALLEST = 0.5
 /** Draws fewer pixels while the frame rate is low, and more again once there is room. */
 export function AdaptiveResolution() {
   const setDpr = useThree((state) => state.setDpr)
+  /** As sharp as this quality gets on this screen. */
+  const most = useThree((state) => state.viewport.initialDpr)
   const s = useRef({ time: 0, frames: 0, scale: 1, smooth: 0, before: 0, useless: 0, wait: 3 })
 
   useFrame(({ viewport }, delta) => {
@@ -36,7 +38,8 @@ export function AdaptiveResolution() {
         state.smooth = 0
       }
     } else state.smooth = 0
-    if (Math.abs(viewport.dpr - state.scale) > 0.01) setDpr(state.scale)
+    const dpr = state.scale * most
+    if (Math.abs(viewport.dpr - dpr) > 0.01) setDpr(dpr)
   })
 
   return null

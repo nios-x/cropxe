@@ -15,6 +15,7 @@ export const Button = ({ look = 'plain', className = '', ...props }: Props) => (
 const ICONS = {
   settings: 'M4 7h9m5 0h2M4 17h2m5 0h9M15.5 4.5v5m-7 5v5',
   friends: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9c0-3.5 2.5-6 6-6s6 2.500 6 6m1-9.500a3 3 0 0 0 0-6M18 14.500c2 .8 3 2.800 3 5.500',
+  swap: 'M7 4v15m0 0-3-3m3 3 3-3M17 20V5m0 0-3 3m3-3 3 3',
   link: 'M10 14l4-4M8.500 11 6 13.500a3.200 3.200 0 0 0 4.500 4.500l2.500-2.500M15.500 13l2.500-2.500A3.200 3.200 0 0 0 13.500 6L11 8.500',
   plus: 'M12 5v14M5 12h14',
   check: 'm5 12.500 4.500 4.500L19 7.500',
@@ -27,6 +28,7 @@ const ICONS = {
   aim: 'M12 3v5m0 8v5M3 12h5m8 0h5M12 12h.01',
   reload: 'M19 12a7 7 0 1 1-2.200-5.100M19 4v4.500h-4.500',
   wall: 'M4 19V8l4-3 4 3 4-3 4 3v11H4Zm0-5.500h16M12 8v5.500M8 13.500V19m8-5.500V19',
+  zip: 'M3 6l18 5M12 8.500v5M8 21l1-7h6l1 7M9 14l3-4 3 4',
   knife: 'M20 4 10.500 13.500l2 2C17 12 20 8 20 4ZM8.500 12.500l4.500 4.500M9.500 15.500 5 20',
   fire: 'M12 12m-6 0a6 6 0 1 0 12 0 6 6 0 1 0-12 0M12 12m-1.500 0a1.500 1.500 0 1 0 3 0 1.500 1.500 0 1 0-3 0',
 }
@@ -45,11 +47,10 @@ const LETTERS = [
   'M7 80V8H43L53 18V39L43 49H7',
   'M6 1 54 79M54 1 6 79',
   'M54 8H7V72H54M7 40H46',
-  'M6 1 30 42 54 1M30 42V80',
 ]
 
 export const Wordmark = ({ className }: { className: string }) => (
-  <svg viewBox="0 0 475 80" className={className} fill="none" stroke="currentColor" strokeWidth="15" role="img" aria-label="Cropxey">
-    {LETTERS.map((path, i) => <path key={path} d={path} transform={`translate(${i * 70.5 - (i === 6 ? 9 : 0)})`} />)}
+  <svg viewBox="0 0 407 80" className={className} fill="none" stroke="currentColor" strokeWidth="15" role="img" aria-label="Cropxe">
+    {LETTERS.map((path, i) => <path key={path} d={path} transform={`translate(${i * 70.5})`} />)}
   </svg>
 )

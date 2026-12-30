@@ -68,8 +68,12 @@ export class Room {
   private orbs: FlyingOrb[] = []
   private pendingDamage: Damage[] = []
 
+  /** Counts for everyone's rank. */
+  readonly ranked: boolean
+
   /** `peers` by seat; seat number modulo the number of teams gives the team. Bots take the empty ones. */
-  constructor(modeId: ModeId, peers: (Peer | null)[], map: Octree, nav: Nav, now: number) {
+  constructor(modeId: ModeId, peers: (Peer | null)[], map: Octree, nav: Nav, now: number, ranked = false) {
+    this.ranked = ranked
     this.modeId = modeId
     this.mode = MODES[modeId]
     this.nav = nav
@@ -537,7 +541,7 @@ export class Room {
             .map(({ id, team, eye, body, input, health, beaming, control }) => ({
               id, x: eye.x, y: eye.y, z: eye.z, height: body.eyeHeight,
               yaw: input.yaw, pitch: input.pitch, weapon: input.weapon, beaming,
-              reloading: control.reloading > 0, dropping: body.dropping, parachute: body.parachute,
+              reloading: control.reloading > 0, dropping: body.dropping, parachute: body.parachute, zipping: body.zipping,
               health: team === me.team ? health : null,
             })),
         }),

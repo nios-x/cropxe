@@ -106,7 +106,7 @@ test('friends gather in a lobby, play together with bots, and come back to it', 
   await until(() => ann.lobby!.members[1].ready)
   ann.send({ t: 'start' })
   await until(() => ann.match && ben.match && ann.lobby!.members.every(({ playing }) => playing))
-  assert.equal(teamOf(ann), teamOf(ben))
+  assert.notEqual(teamOf(ann), teamOf(ben)) // a custom game is for playing against each other
   assert.equal(ann.match!.players.filter(({ bot }) => bot).length, 2)
   ben.send({ t: 'leave' })
   await until(() => ben.you?.playing === false)
@@ -119,12 +119,16 @@ test('friends can play against each other', async () => {
   const people = await gather('Ann', 'Ben', 'Cat')
   const [ann, ben, cat] = people
   ann.send({ t: 'setup', mode: '2v2', open: false })
-  ben.send({ t: 'switchSide' })
+  // A custom game splits the lobby in two by itself
+  await until(() => ann.lobby!.open === false)
+  assert.deepEqual(ann.lobby!.members.map(({ side }) => side), [0, 1, 0])
+  ben.send({ t: 'moveMember', id: cat.lobby!.you }) // only the host can
+  ann.send({ t: 'moveMember', id: cat.lobby!.you })
+  await until(() => ann.lobby!.members[2].side === 1)
   for (const other of [ben, cat]) other.send({ t: 'ready', ready: true })
   await until(() => ann.lobby!.members.every(({ ready }, i) => i === 0 || ready))
   ann.send({ t: 'start' })
   await until(() => people.every(({ match }) => match))
-  // Cat came third and was put on the other side; Ben then had no reason to be moved back
   assert.deepEqual(ann.lobby!.members.map(({ side }) => side), people.map(teamOf))
   await closeAll(people)
 })
@@ -224,4 +228,38 @@ test('nonsense from a client is ignored', async () => {
   await until(() => a.match)
   assert.equal((await fetch(`http://localhost:${server.port}/health`)).status, 200)
   a.socket.close()
+})
+
+test('ranked matches count for your rank, custom games do not, and leaving is losing', async () => {
+  const ann = await Tester.join('1v1', 'Ann')
+  const ben = await Tester.join('1v1', 'Ben')
+  await until(() => ann.match && ben.match)
+  ben.send({ t: 'leave' }) // ends the match, as nobody else is on that side
+  await until(() => ann.last('rated'))
+  assert.deepEqual([ann.last('rated')!.before, ann.last('rated')!.after], [0, 24])
+  await until(() => ann.last('account')!.me.rating === 24 && ann.you!.rating === 24)
+  assert.equal(ben.last('account')!.me.rating, 0)
+
+  ann.messages = ann.messages.filter(({ t }) => t !== 'rated' && t !== 'match')
+  ann.send({ t: 'setup', mode: '1v1', open: false })
+  await until(() => ann.lobby!.open === false)
+  ann.send({ t: 'start' })
+  await until(() => ann.match)
+  ann.send({ t: 'leave' })
+  await until(() => ann.you!.playing === false)
+  await sleep(100)
+  assert.equal(ann.last('account')!.me.rating, 24)
+  assert.equal(ann.last('rated'), undefined)
+
+  ann.messages = ann.messages.filter(({ t }) => t !== 'match')
+  ben.messages = ben.messages.filter(({ t }) => t !== 'match')
+  for (const tester of [ann, ben]) {
+    tester.send({ t: 'setup', mode: '1v1', open: true })
+    tester.send({ t: 'start' })
+  }
+  await until(() => ann.match && ben.match)
+  ann.send({ t: 'leave' })
+  await until(() => ann.last('notice'))
+  assert.equal(ann.last('account')!.me.rating, 14)
+  await closeAll([ann, ben])
 })

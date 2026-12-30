@@ -2,7 +2,7 @@ import type { Friend } from '../../frontend/src/shared/protocol.ts'
 import type { Accounts } from './accounts.ts'
 import type { Lobbies } from './lobby.ts'
 import type { Matchmaker } from './matchmaker.ts'
-import type { Peer } from './player.ts'
+import type { Peer, Player } from './player.ts'
 import type { Room } from './room.ts'
 
 /** Keeps everyone up to date about their friends: who is online, who is playing, who is inviting. */
@@ -63,15 +63,31 @@ export class Social {
   }
 
   /** Writes down how a match went. */
-  record({ results, players }: Room) {
-    for (const { peer, gone, team, kills } of players) {
+  record({ results, players, ranked, mode }: Room) {
+    for (const { peer, gone, team, kills, place } of players) {
       if (!peer?.account || gone) continue
-      this.accounts.record(peer.account, team === results!.winner, kills)
-      const me = this.accounts.profile(peer.account)
-      peer.level = me.level
-      peer.send({ t: 'account', me })
-      this.changed(peer.account)
+      const won = team === results!.winner
+      this.accounts.record(peer.account, won, kills)
+      if (ranked) peer.send({ t: 'rated', ...this.accounts.rate(peer.account, { solo: mode.teams > 2, won, place, kills }) })
+      this.update(peer)
     }
+  }
+
+  /** Walking out of a ranked match counts as losing it, unless you were already out of a battleground. */
+  abandon({ ranked, mode, players }: Room, { peer, kills, alive, place }: Player) {
+    if (!ranked || !peer?.account) return
+    const solo = mode.teams > 2
+    const { before, after } = this.accounts.rate(peer.account, { solo, won: false, place: solo && !alive ? place : players.length, kills: alive ? 0 : kills })
+    if (after < before) peer.send({ t: 'notice', message: `You left a ranked match and lost ${before - after} points.` })
+    this.update(peer)
+  }
+
+  private update(peer: Peer) {
+    const me = this.accounts.profile(peer.account!)
+    peer.level = me.level
+    peer.rating = me.rating
+    peer.send({ t: 'account', me })
+    this.changed(me.id)
   }
 
   /** Sends the lists that have changed. Call this now and then. */

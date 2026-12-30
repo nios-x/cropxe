@@ -15,6 +15,7 @@ export interface Peer {
   name: string
   skin: SkinId
   level: number
+  rating: number
   /** Signed in as. */
   account: string | null
   send(message: ServerMessage): void

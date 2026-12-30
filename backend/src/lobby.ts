@@ -39,7 +39,10 @@ export class Lobbies {
     if (lobby.members.length >= LOBBY_SIZE) return peer.send({ t: 'notice', message: `Lobby ${code} is full.` })
     this.leave(peer)
     this.matchmaker.leave(peer)
-    lobby.members.push({ id: lobby.nextId++, peer, side: 0, ready: false })
+    // In a custom game, whoever joins evens out the teams
+    const count = (side: number) => lobby.members.filter((member) => member.side === side).length
+    const side = !lobby.open && count(1) < count(0) ? 1 : 0
+    lobby.members.push({ id: lobby.nextId++, peer, side, ready: false })
     this.arrange(lobby)
     this.send(lobby)
   }
@@ -62,10 +65,12 @@ export class Lobbies {
     this.send(lobby)
   }
 
-  switchSide(peer: Peer) {
+  /** Puts someone on the other team: yourself, or if you are the host, the member with this `id`. */
+  switchSide(peer: Peer, id?: number) {
     const lobby = this.lobbyOf(peer)
-    const member = lobby?.members.find((member) => member.peer === peer)
-    if (!lobby || !member || this.isSearching(lobby)) return
+    if (!lobby || this.isSearching(lobby) || (id !== undefined && lobby.members[0].peer !== peer)) return
+    const member = lobby.members.find((member) => (id === undefined ? member.peer === peer : member.id === id))
+    if (!member) return
     const side = 1 - member.side
     if (lobby.members.filter((other) => other.side === side).length >= MODES[lobby.mode].teamSize) return
     member.side = side
@@ -76,6 +81,8 @@ export class Lobbies {
     const lobby = this.lobbyOf(peer)
     if (lobby?.members[0].peer !== peer || this.isSearching(lobby)) return
     lobby.mode = mode
+    // Friends play a custom game against each other, and a ranked one together
+    if (open !== lobby.open) lobby.members.forEach((member, i) => (member.side = open ? 0 : i % 2))
     lobby.open = open
     this.arrange(lobby)
     this.send(lobby)
@@ -122,7 +129,7 @@ export class Lobbies {
     const { code, mode, open } = lobby
     const searching = this.isSearching(lobby)
     const members = lobby.members.map(({ id, peer, side, ready }) => {
-      return { id, account: peer.account, name: peer.name, level: peer.level, skin: peer.skin, side, ready, playing: this.matchmaker.roomOf(peer) !== null }
+      return { id, account: peer.account, name: peer.name, level: peer.level, rating: peer.rating, skin: peer.skin, side, ready, playing: this.matchmaker.roomOf(peer) !== null }
     })
     for (const { id, peer } of lobby.members) peer.send({ t: 'lobby', code, mode, open, searching, you: id, members })
   }

@@ -7,7 +7,7 @@ import { Nav } from '../src/nav.ts'
 import type { Peer } from '../src/player.ts'
 import { Room } from '../src/room.ts'
 
-const map = await loadMap()
+export const map = await loadMap()
 export const world = new CollisionWorld(map)
 export const nav = new Nav(world)
 
@@ -15,6 +15,7 @@ export class FakePeer implements Peer {
   name = 'Tester'
   skin = 'kite' as const
   level = 1
+  rating = 0
   account = null
   messages: ServerMessage[] = []
   snapshot: ReturnType<typeof decodeSnapshot> | null = null

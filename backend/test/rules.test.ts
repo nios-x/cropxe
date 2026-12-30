@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
+import { rankOf, rateMatch } from '../../frontend/src/shared/ranks.ts'
 import { Accounts } from '../src/accounts.ts'
 import { Player } from '../src/player.ts'
 import { MODES } from '../../frontend/src/shared/modes.ts'
@@ -95,5 +100,33 @@ test('names, levels and friendships', () => {
   assert.equal(accounts.friends(ann.profile.id).length, 1)
   accounts.removeFriend(ann.profile.id, ben.profile.id)
   assert.equal(accounts.friends(ben.profile.id).length, 0)
+  accounts.close()
+})
+
+test('ranks go up with wins and never fall below zero', () => {
+  assert.equal(rankOf(0).name, 'Bronze 1')
+  assert.equal(rankOf(299).name, 'Bronze 3')
+  assert.equal(rankOf(300).name, 'Silver 1')
+  assert.deepEqual([rankOf(1799).name, rankOf(1800).name, rankOf(1800).needed], ['Master 3', 'Legend', null])
+  const lost = { solo: false, won: false, place: 2, kills: 0 }
+  assert.equal(rateMatch(0, lost), 0)
+  assert.equal(rateMatch(200, lost), 190)
+  assert.equal(rateMatch(1000, lost), 980)
+  assert.equal(rateMatch(1000, { ...lost, won: true, kills: 3 }), 1027)
+  const places = [1, 2, 5, 9, 14, 20].map((place) => rateMatch(1000, { solo: true, won: place === 1, place, kills: 0 }))
+  assert.deepEqual(places, places.toSorted((a, b) => b - a))
+  assert.ok(places[0] > 1000 && places.at(-1)! < 1000)
+})
+
+test('an account file from before there were ranks still opens', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'cropxey-')), 'old.db')
+  const old = new DatabaseSync(file)
+  old.exec(`CREATE TABLE accounts (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, tag TEXT NOT NULL, skin TEXT NOT NULL,
+    xp INTEGER NOT NULL DEFAULT 0, matches INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, kills INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    INSERT INTO accounts (id, token_hash, name, tag, skin, kills) VALUES ('a', 'b', 'Ann', '0001', 'kite', 7)`)
+  old.close()
+  const accounts = new Accounts(file)
+  assert.deepEqual([accounts.profile('a').rating, accounts.profile('a').kills], [0, 7])
+  assert.deepEqual(accounts.rate('a', { solo: false, won: true, place: 1, kills: 0 }), { before: 0, after: 24 })
   accounts.close()
 })

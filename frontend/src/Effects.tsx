@@ -6,21 +6,25 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import * as THREE from 'three'
+import { AtmospherePass } from './atmosphere'
 import { settings } from './settings'
 import { gradeShader, shared } from './shaders'
 
-/** Bloom on anything brighter than white, then the vignette and shot-kick pass. */
+/** Bloom on anything brighter than white, then the vignette and shot-kick pass. High adds soft shadows, sunbeams and richer colours. */
 export function Effects() {
   const { gl, scene, camera, size, viewport } = useThree()
 
   const composer = useMemo(() => {
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+    const high = settings.get().graphics === 'high'
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: high ? new THREE.DepthTexture(1, 1) : null })
     const composer = new EffectComposer(gl, target)
     const grade = new ShaderPass(gradeShader)
     const { uKick, uAspect, uScope, uScopeColor } = shared
     Object.assign(grade.uniforms, { uKick, uAspect, uScope, uScopeColor })
     composer.addPass(new RenderPass(scene, camera))
-    if (settings.get().graphics === 'high') composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 1))
+    if (high) composer.addPass(new AtmospherePass(camera))
+    grade.uniforms.uRich.value = Number(high)
+    if (high) composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 1))
     composer.addPass(grade)
     composer.addPass(new OutputPass())
     return composer
@@ -30,6 +34,8 @@ export function Effects() {
     composer.setPixelRatio(viewport.dpr)
     composer.setSize(size.width, size.height)
     shared.uAspect.value = size.width / size.height
+    const grade = composer.passes.find((pass) => pass instanceof ShaderPass)
+    grade?.uniforms.uPixel.value.set(1 / (size.width * viewport.dpr), 1 / (size.height * viewport.dpr))
   }, [composer, size, viewport.dpr])
 
   // A priority above 0 hands rendering over from React Three Fiber to this callback.

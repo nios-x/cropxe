@@ -4,6 +4,7 @@ import type { GunModel } from './gunModel'
 import { settings } from './settings'
 import { MELEE } from './shared/weapons'
 import type { PlayerState } from './shared/protocol'
+import { HANG } from './shared/ziplines'
 import { SKINS, type SkinId } from './shared/skins'
 
 const STAND = 2
@@ -41,7 +42,23 @@ function bodyMaterial(friend: boolean | null) {
 }
 
 /** Somebody standing around. */
-export const AT_EASE = { id: 0, height: STAND, weapon: 0, health: null, beaming: false, reloading: false, dropping: false, parachute: false }
+/** What you hang from on a zipline: a wheel on the cable, and a strap down to your shoulders. */
+function createStrap() {
+  const top = STAND + HANG
+  const strap = new THREE.Group()
+  const cloth = new THREE.MeshLambertMaterial({ color: '#2a3446' })
+  for (const side of [-1, 1]) {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, top - 1.5, 5), cloth)
+    band.position.set(side * 0.09, (top + 1.5) / 2, 0.06)
+    band.rotation.z = side * 0.14
+    strap.add(band)
+  }
+  const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.07, 14).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#ffd23d', emissive: '#ffb020', emissiveIntensity: 0.5 }))
+  wheel.position.y = top + 0.04
+  return strap.add(wheel)
+}
+
+export const AT_EASE = { id: 0, height: STAND, weapon: 0, health: null, beaming: false, reloading: false, dropping: false, parachute: false, zipping: false }
 
 type Leg = { thigh: THREE.Mesh; shin: THREE.Mesh; side: number }
 
@@ -63,6 +80,7 @@ export class Character {
   private legs: Leg[]
   private shadow = new THREE.Mesh(SHADOW, shadowMaterial)
   private canopy: THREE.Object3D | null = null
+  private strap: THREE.Object3D | null = null
   private guns: GunModel[]
   /** One copy of each gun, made when it is first needed. */
   private copies: THREE.Object3D[] = []
@@ -145,7 +163,7 @@ export class Character {
   }
 
   /** `floor` is the height of the ground below, `distance` how far away the viewer is. */
-  update({ x, y, z, height, yaw, pitch, weapon, reloading, dropping, parachute }: PlayerState, floor: number, delta: number, distance = Infinity) {
+  update({ x, y, z, height, yaw, pitch, weapon, reloading, dropping, parachute, zipping }: PlayerState, floor: number, delta: number, distance = Infinity) {
     const { root, arms, last, velocity } = this
     const { head, torso, flow } = this.parts
     this.show(distance)
@@ -226,6 +244,8 @@ export class Character {
       this.placeLeg(leg, new THREE.Vector3(side * 0.095, hip.y, hip.z), foot)
     }
 
+    if (zipping && !this.strap) root.add((this.strap = createStrap()))
+    if (this.strap) this.strap.visible = zipping
     if (parachute && !this.canopy) {
       this.canopy = createCanopy(SKINS[this.skin].color)
       this.canopy.scale.setScalar(0.05)

@@ -3,11 +3,13 @@ import { audio } from './audio'
 import { online } from './online'
 import { MODES } from './shared/modes'
 import { game, useGame } from './store'
+import { RankProgress } from './Rank'
 import { Button } from './ui'
 
 export function Results() {
   const results = useGame((state) => state.results)
   const me = useGame((state) => state.me)
+  const rated = useGame((state) => state.rated)
   const alone = useGame((state) => state.lobby?.members.length === 1)
   const won = results?.winner === results?.team
 
@@ -21,8 +23,9 @@ export function Results() {
     <div className="absolute inset-0 grid place-items-center bg-ink/40 p-2">
       <div className="flex max-h-[calc(100dvh-1rem)] w-[34rem] max-w-full flex-col gap-5 bg-ink/95 p-7 max-sm:p-4">
         <h1 className="condensed text-5xl font-bold uppercase">{won ? 'You win' : solo ? `You placed #${place}` : 'You lose'}</h1>
+        {rated && <RankProgress rating={rated.after} before={rated.before} />}
         {me && (
-          <p className="-mt-3 flex items-center gap-3">
+          <p className="-mt-2 flex items-center gap-3">
             Level {me.level}
             <span className="h-1.5 flex-1 bg-white/20"><span className="block h-full bg-sun transition-[width] duration-700" style={{ width: `${me.progress * 100}%` }} /></span>
           </p>

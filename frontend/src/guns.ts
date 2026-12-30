@@ -4,21 +4,20 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { buildGun, buildLiteGun } from './gunModel'
+import { HAND_SIZE } from './hands'
 import { buildKnife } from './knifeModel'
 import { LiteLoader, simplifierReady } from './lite'
+import { countDownload } from './loading'
 import { settings } from './settings'
 import { WEAPONS } from './shared/weapons'
 
 const URLS = WEAPONS.map((weapon) => weapon.url)
 
-/** Your own hands are a little larger than they should be, which looks better up close. */
-export const HAND_SIZE = 1.15
-
 /** All guns and the knife, twice: for your own hands, and for everybody else's. */
 export function useGuns() {
   const gl = useThree((state) => state.gl)
   const low = settings.get().graphics === 'low'
-  const files = useLoader(low ? LiteLoader : GLTFLoader, URLS)
+  const files = useLoader(low ? LiteLoader : GLTFLoader, URLS, undefined, countDownload('guns'))
   use(simplifierReady)
   return useMemo(() => {
     if (low) {

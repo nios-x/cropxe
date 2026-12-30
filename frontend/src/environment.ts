@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { SEA_LEVEL } from './shared/constants'
+import { settings } from './settings'
 import { NOISE, PULSE_COUNT, shared } from './shaders'
 
 export const SUN_DIRECTION = new THREE.Vector3(0.55, 0.62, 0.42).normalize()
@@ -38,7 +39,9 @@ type Surface = {
  * energy waves from the guns, and distance haze.
  */
 export function applyEnvironmentShader(material: THREE.Material, { wind, sandy }: Surface) {
-  material.defines = { ...material.defines, ...(wind && { WINDY: 1 }), ...(sandy && { SANDY: 1 }) }
+  const detailed = settings.get().graphics === 'high' && !wind
+  if (detailed) for (const map of Object.values(material)) if (map instanceof THREE.Texture) map.anisotropy = 8
+  material.defines = { ...material.defines, ...(detailed && { DETAILED: 1 }), ...(wind && { WINDY: 1 }), ...(sandy && { SANDY: 1 }) }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uTime: shared.uTime,
@@ -97,6 +100,7 @@ export function applyEnvironmentShader(material: THREE.Material, { wind, sandy }
         #endif
         ${NOISE}
         ${SKY}
+        float roughSurface(vec2 p) { return noise(p * 2.3) * 0.6 + noise(p * 6.1 + 4.7) * 0.4; }
         float caustics(vec2 p) {
           vec2 q = p + vec2(noise(p * 0.9 + uTime * 0.5), noise(p * 0.9 - uTime * 0.4)) * 1.6;
           return pow(1.0 - abs(noise(q * 1.1) * 2.0 - 1.0), 6.0);
@@ -122,6 +126,27 @@ export function applyEnvironmentShader(material: THREE.Material, { wind, sandy }
         float tide = ${SEA_LEVEL.toFixed(2)} + 0.35 + sin(uTime * 0.7 + vWorld.x * 0.08) * 0.12;
         float wet = 1.0 - smoothstep(tide, tide + 0.45, vWorld.y);
         diffuseColor.rgb *= 1.0 - wet * 0.35;
+      `,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `
+        #include <normal_fragment_maps>
+        #ifdef DETAILED
+          // Gentle bumps and worn patches, so that surfaces aren't perfectly smooth from close by.
+          // They fade out before they get smaller than a pixel, where they would shimmer.
+          vec3 upright = inverseTransformDirection(normal, viewMatrix);
+          vec3 face = abs(upright);
+          vec2 spot = face.y > 0.6 ? vWorld.xz : face.x > face.z ? vWorld.zy : vWorld.xy;
+          float clear_ = 1.0 - smoothstep(0.02, 0.09, max(length(dFdx(spot)), length(dFdy(spot))));
+          if (clear_ > 0.0) {
+            float here = roughSurface(spot);
+            vec2 slope = vec2(roughSurface(spot + vec2(0.03, 0.0)), roughSurface(spot + vec2(0.0, 0.03))) - here;
+            vec3 tilt = face.y > 0.6 ? vec3(slope.x, 0.0, slope.y) : face.x > face.z ? vec3(0.0, slope.y, slope.x) : vec3(slope, 0.0);
+            normal = normalize((viewMatrix * vec4(normalize(upright - tilt * 1.5 * clear_), 0.0)).xyz);
+            diffuseColor.rgb *= 1.0 + (here - 0.5) * 0.16 * clear_;
+          }
+        #endif
       `,
       )
       .replace(

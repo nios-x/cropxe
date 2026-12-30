@@ -61,33 +61,33 @@ const headOf = ({ woman, jaw = 1, nose = 1 }) => {
   const j = woman ? 0.72 * jaw : jaw
   const solid = blend(0.03,
     ball(0, 0.045, 0.028, 0.102 * w, 0.112, 0.122),
-    ball(0, -0.042, -0.018, (woman ? 0.08 : 0.082) * w, woman ? 0.09 : 0.102, 0.086),
-    mirror(limb([(woman ? 0.05 : 0.054) * w, woman ? -0.066 : -0.072, 0.01], [0.016 * j, woman ? -0.111 : -0.131, -0.066], (woman ? 0.028 : 0.025) * j, 0.02 * (woman ? 0.82 : 1))),
-    ball(0, woman ? -0.114 : -0.133, -0.073, 0.022 * j, woman ? 0.015 : 0.017, 0.018),
+    ball(0, woman ? -0.042 : -0.036, -0.018, (woman ? 0.08 : 0.078) * w, woman ? 0.09 : 0.094, 0.086),
+    mirror(limb([(woman ? 0.05 : 0.055) * w, woman ? -0.066 : -0.07, 0.008], [(woman ? 0.016 : 0.0175) * j, woman ? -0.111 : -0.1185, -0.069], (woman ? 0.028 : 0.0225) * j, woman ? 0.0164 : 0.0165)),
+    ball(0, woman ? -0.114 : -0.12, woman ? -0.073 : -0.0765, 0.022 * j, woman ? 0.015 : 0.0145, woman ? 0.018 : 0.0165),
   )
-  const face = blend(woman ? 0.03 : 0.018,
+  const face = blend(woman ? 0.03 : 0.026,
     solid,
-    mirror(woman ? ball(0.047 * w, -0.027, -0.064, 0.021, 0.017, 0.02) : ball(0.05 * w, -0.034, -0.066, 0.026, 0.022, 0.024)),
+    mirror(woman ? ball(0.047 * w, -0.027, -0.064, 0.021, 0.017, 0.02) : ball(0.05 * w, -0.027, -0.0625, 0.022, 0.0165, 0.0215)),
     limb([0, 0.03, -0.092], [0, 0.03, -0.09], 0.02, 0.02),
-    mirror(limb([0.012, 0.027, -0.098], [0.054 * w, 0.027, -0.077], woman ? 0.004 : 0.012, woman ? 0.004 : 0.009)),
+    mirror(limb([0.012, 0.027, -0.098], [0.054 * w, 0.027, -0.077], woman ? 0.004 : 0.0065, woman ? 0.004 : 0.005)),
   )
   const nosed = blend(0.012,
     face,
-    limb([0, 0.012, woman ? -0.098 : -0.102], [0, woman ? -0.033 : -0.04, (woman ? -0.1135 : -0.121) * nose], woman ? 0.0056 : 0.0066, woman ? 0.0068 : 0.0102),
-    mirror(ball(woman ? 0.0078 : 0.0115, woman ? -0.0365 : -0.045, woman ? -0.105 : -0.106, woman ? 0.0058 : 0.009, woman ? 0.0055 : 0.0068, 0.0095)),
+    limb([0, 0.012, woman ? -0.098 : -0.102], [0, woman ? -0.033 : -0.037, (woman ? -0.1135 : -0.1195) * nose], woman ? 0.0056 : 0.0064, woman ? 0.0068 : 0.0082),
+    mirror(ball(woman ? 0.0078 : 0.0098, woman ? -0.0365 : -0.0405, woman ? -0.105 : -0.1055, woman ? 0.0058 : 0.0068, woman ? 0.0055 : 0.0058, 0.0095)),
   )
   // Sockets, with lids over the eyeballs and an almond-shaped opening between them
-  const socketed = carve(nosed, mirror(ball(0.034, -0.001, -0.112, 0.022, 0.0125, woman ? 0.0145 : 0.018)), 0.016)
+  const socketed = carve(nosed, mirror(ball(0.034, -0.001, -0.112, woman ? 0.022 : 0.0235, woman ? 0.0125 : 0.0138, woman ? 0.0145 : 0.0155)), 0.016)
   const [ex, ey, ez] = EYE
-  const opening = turn(ball(ex, ey - 0.001, ez - 0.02, woman ? 0.0192 : 0.0174, woman ? 0.0092 : 0.0074, 0.03), [0, 0, woman ? 0.17 : 0.07], [ex, ey, ez])
+  const opening = turn(ball(ex, ey - 0.001, ez - 0.02, woman ? 0.0192 : 0.0204, woman ? 0.0092 : 0.0098, 0.03), [0, 0, woman ? 0.17 : 0.12], [ex, ey, ez])
   const eyed = carve(blend(0.007, socketed, mirror(ball(ex, ey, ez, 0.0225))), mirror(opening), 0.0018)
   // Lips with a bow in the middle and corners that turn up a little
-  const [full, my] = woman ? [1, 0.005] : [0.62, -0.006]
+  const [full, my, bow] = woman ? [1, 0.005, 0.0045] : [0.74, 0.003, 0.002]
   const lips = move(mirror(blend(0.004,
-    limb([0.0045, -0.0738, -0.0995], [0.0205, -0.0766, -0.0945], 0.0036 * full, 0.0022 * full),
-    limb([0.0075, -0.0838, -0.0982], [0.0185, -0.0786, -0.0945], 0.0056 * full, 0.0024 * full),
+    limb([bow, -0.0738, -0.0995], [woman ? 0.0205 : 0.023, woman ? -0.0766 : -0.0748, -0.0945], 0.0036 * full, 0.0022 * full),
+    limb([woman ? 0.0075 : 0.004, woman ? -0.0838 : -0.0826, -0.0982], [woman ? 0.0185 : 0.021, woman ? -0.0786 : -0.0765, -0.0945], 0.0056 * full, 0.0024 * full),
   )), 0, my, woman ? 0 : 0.0005)
-  const mouth = move(mirror(limb([0, -0.0785, -0.1035], [0.0235, -0.0758, -0.0975], 0.0012, 0.0009)), 0, my, 0)
+  const mouth = move(mirror(limb([0, -0.0785, -0.1035], [woman ? 0.0235 : 0.0265, woman ? -0.0758 : -0.0735, woman ? -0.0975 : -0.0955], 0.0012, 0.0009)), 0, my, 0)
   const ears = mirror(blend(0.01, turn(ball(0.1 * w, -0.008, 0.022, 0.009, 0.03, 0.018), [0.15, 0.35, 0], [0.1 * w, -0.008, 0.022]), ball(0.096 * w, -0.034, 0.014, 0.007, 0.01, 0.009)))
   const neck = limb([0, -0.1, 0.03], [0, -0.3, 0.05], woman ? 0.043 : 0.055, woman ? 0.047 : 0.062)
   const skin = blend(0.02, carve(blend(0.004, eyed, lips), mouth, 0.0025), neck)
@@ -108,12 +108,12 @@ const faceLayers = (h, { skin, eyes, brows, lips, woman, covered, stubble }) => 
     color: (x, y, z) => {
       const lash = covered === 'all' ? 1 : h.opening(abs(x), y, z)
       const wing = woman ? hypot(max(abs(x) - 0.056, 0.049 - abs(x), 0), y - ey - 0.0045 - (abs(x) - 0.049) * 0.75) : 1
-      if (z < -0.045 && (lash < (y > ey ? (woman ? 0.0031 : 0.0022) : 0.0007) || wing < 0.0015)) return '#1a1114'
+      if (z < -0.045 && (lash < (y > ey ? (woman ? 0.0031 : 0.0027) : 0.0007) || wing < 0.0015)) return '#1a1114'
       const shade = woman && covered !== 'all' && y > ey ? smooth(0.011, 0.003, lash) * 0.3 : 0
       const cheek = Math.exp(-((abs(x) - 0.05) ** 2 + (y + 0.045) ** 2) / 0.0007) * (z < -0.03 ? 1 : 0)
       const lip = !covered && z < -0.08 ? smooth(0.0022, 0.0008, h.lips(x, y, z)) : 0
       const beard = !stubble ? 0 : smooth(0.012, -0.014, y + 0.052 - 0.05 * smooth(0.045, 0.085, abs(x))) * smooth(0.03, -0.005, z) * smooth(-0.15, -0.125, y) * (1 - 0.6 * smooth(0.016, 0.009, hypot(x * 0.55, (y + 0.091) * 1.05)))
-      const base = mixed(mixed(skin, mixed(skin, '#d0453a', 0.3), cheek * 0.4 + shade), stubble ?? skin, beard * (0.42 + 0.12 * noise(x * 300, y * 300, z * 300)))
+      const base = mixed(mixed(skin, mixed(skin, '#d0453a', 0.3), cheek * 0.4 + shade), stubble ?? skin, beard * (0.2 + 0.06 * noise(x * 300, y * 300, z * 300)))
       return mixed(base, lips ?? mixed(skin, '#a03a3a', 0.26), lip)
     },
   }
@@ -123,7 +123,7 @@ const faceLayers = (h, { skin, eyes, brows, lips, woman, covered, stubble }) => 
     const t = clamp((abs(x) - 0.012) / 0.044)
     return woman
       ? abs(y - (0.0288 + 0.0052 * sin(t * 2.2))) - mix(0.0027, 0.0011, t)
-      : abs(y - (0.0258 + 0.0045 * sin(t * 2.3))) - mix(0.0046, 0.0018, t)
+      : abs(y - (0.0262 + 0.0046 * sin(t * 2.5))) - mix(0.0048, 0.0019, t * t)
   }
   layers.push(
     {
@@ -131,7 +131,7 @@ const faceLayers = (h, { skin, eyes, brows, lips, woman, covered, stubble }) => 
       color: (x, y) => {
         const r = hypot(abs(x) - ex + 0.0008, y - ey - 0.0002)
         const spark = hypot(x - (x > 0 ? ex : -ex) + 0.0035, y - ey - 0.0038)
-        const iris = woman ? 0.0114 : 0.0102
+        const iris = woman ? 0.0114 : 0.0124
         if (spark < 0.0024) return '#ffffff'
         if (r < iris * 0.42) return '#08080b'
         if (r < iris) return r > iris * 0.86 ? darker(eyes, 0.35) : mixed(darker(eyes, 0.8), mixed(eyes, '#ffffff', 0.4), smooth(0.004, -0.008, y - ey))
@@ -511,28 +511,30 @@ const AGENTS = {
   slate() {
     const b = bodyOf(false)
     b.torso = grow(b.torso, 0.012)
-    const h = headOf({ jaw: 0.98, nose: 0.96 })
+    const h = headOf({ jaw: 0.96, nose: 0.97 })
     const [steel, dark, ochre, amber] = ['#7c8694', '#2b3038', '#d99a2b', '#ffab2e']
     const [skin, hair] = ['#c8946f', '#2a2123']
-    /** Strands combed back from the forehead, each its own height. */
-    const swept = (places) => blend(0.006, ...(places.length > 1 ? [ball(0.003, 0.098, 0, 0.056, 0.052, 0.098)] : []), ...places.map((x) => {
-      const wild = sin(x * 210)
-      const top = 0.168 - abs(x) * 0.55 + wild * 0.007
-      return strand(curve([[x * 0.95, 0.088 - abs(x) * 0.3, -0.083], [x * 1.08 + 0.004, top - 0.02, -0.1 - wild * 0.004], [x * 1.12 + 0.01, top, -0.045], [x * 1.08 + 0.008, top - 0.012, 0.04], [x * 0.9, 0.112, 0.112]]), 0.0135, 0.0085)
-    }))
+    /** Thick locks combed up and over to one side. */
+    const quiff = grow(blend(0.014,
+      ball(0.002, 0.092, 0.012, 0.066, 0.05, 0.094),
+      ...[-0.058, -0.04, -0.021, -0.002, 0.017, 0.036, 0.053].map((x, i) => {
+        const top = 0.166 - abs(x + 0.012) * 0.62 + (i % 2) * 0.006
+        return strand(curve([[x * 0.92, 0.086 - abs(x) * 0.34, -0.079], [x + 0.004, top - 0.022, -0.106 + abs(x) * 0.35], [x * 1.05 + 0.016, top, -0.066], [x * 1.05 + 0.022, top - 0.012, 0.01], [x * 0.95 + 0.012, 0.118, 0.085]]), 0.019, 0.008, 0.022)
+      }),
+    ), (x, y, z) => 0.0011 * sin((x - z * 0.16 - y * 0.1) * 520 + noise(x * 30, y * 30, z * 14) * 2.2))
+    const streak = (x, y, z) => abs(x - 0.03 - max(0, y - 0.09) * 0.16 - max(0, z + 0.08) * 0.1) < 0.0085 && y > 0.07 ? ochre : hair
     return {
       head: [
         ...faceLayers(h, { skin, eyes: '#7a4f2a', brows: hair, covered: null, stubble: '#3a2a26' }),
         // Short at the sides
         hairLayer(scalp(h, 0.0045, (x, y, z) => max(0.082 - 4 * x * x - y - max(0, z + 0.035) * 1.7, -0.07 - y), 0.0008), mixed(hair, skin, 0.16)),
-        hairLayer(swept([-0.062, -0.051, -0.04, -0.029, -0.018, -0.007, 0.004, 0.015, 0.026, 0.05, 0.061]), hair, null, 0.0058),
-        hairLayer(swept([0.038]), ochre, null, 0.0058),
+        hairLayer(quiff, streak, null, 0.0052),
         { f: mirror(box(0.112, -0.006, 0.022, 0.011, 0.028, 0.022, 0.009)), cell: 0.0058, bounds: HEAD, color: dark, rough: 0.5 },
         { f: mirror(box(0.123, -0.006, 0.022, 0.0035, 0.015, 0.0045, 0.002)), cell: 0.004, bounds: HEAD, color: amber, glow: 0.9 },
       ],
       torso: [
         { f: grow(b.torso, (x, y, z) => 0.006 + 0.004 * creases(x, y, z, 0.05)), cell: 0.0125, color: '#2b2f38', rough: 0.9 },
-        neckRing(dark, 0.66, 0.775, 0.09, 0.0015),
+        neckRing(dark, 0.66, 0.822, 0.09, 0.0015),
         ...waistLayers(b, { pants: '#333842', belt: '#1b1d22', metal: ochre, pouches: [[0.75, 0.042, '#3f4550'], [-0.75, 0.042, '#3f4550'], [1.8, 0.045, '#3f4550'], [-1.8, 0.045, '#3f4550']] }),
         { f: patch(b.torso, 0.045, onChest((x, y, z) => max(box(0, 0.475, 0, 0.172, 0.135, 0.3, 0.05)(x, y, z), z > 0 ? -1 : 0.03 - abs(abs(x) - 0.0) - 0.027)), 0.014), cell: 0.0105, detail: 0.003, rough: 0.42, metal: 0.3, color: onChest((x, y) => (abs(y - 0.4) < 0.007 ? dark : x > 0.05 && x < 0.075 && y > 0.42 ? ochre : steel)) },
         { f: patch(b.torso, 0.034, onChest((x, y, z) => max(box(0, 0.26, 0, 0.13, 0.075, 0.3, 0.03)(x, y, z), z)), 0.01), cell: 0.0105, color: (_x, y) => (abs(y - 0.265) < 0.006 ? '#1b1d22' : '#59616d'), rough: 0.5, metal: 0.2 },
@@ -687,6 +689,7 @@ for (const name of names) {
   Object.assign(parts, { thighLeft: thigh(-1), thighRight: thigh(1), shinLeft: shin(-1), shinRight: shin(1) })
   const triangles = [0, 0]
   for (const [part, layers] of Object.entries(parts)) {
+    if (process.env.PART && part !== process.env.PART) continue
     for (const [i, [meshes, coarseness]] of [[near, 1.75], [far, 3.6]].entries()) {
       const made = (meshes[`${name}-${part}`] = mesh(layers, coarseness))
       triangles[i] += made.index.length / 3

@@ -3,6 +3,7 @@ import { Capsule } from 'three/examples/jsm/math/Capsule.js'
 import { Octree } from 'three/examples/jsm/math/Octree.js'
 import { buildingColliders } from './buildings.ts'
 import type { CollisionWorld } from './collisionWorld.ts'
+import { HANG, STOP, ZIPLINES, ZIP_SPEED, ziplineColliders, ziplineNear } from './ziplines.ts'
 
 const EYE_HEIGHT = 2
 const CROUCH_EYE_HEIGHT = 1.15
@@ -96,7 +97,7 @@ export function buildCollisionWorld(map: THREE.Object3D, position: THREE.Vector3
     addTriangles(octree, geometry, matrix)
   })
   matrix.identity()
-  for (const geometry of buildingColliders()) addTriangles(octree, geometry, matrix)
+  for (const geometry of [...buildingColliders(), ...ziplineColliders()]) addTriangles(octree, geometry, matrix)
 
   return octree.build()
 }
@@ -123,6 +124,9 @@ function addTriangles(octree: FastOctree, geometry: THREE.BufferGeometry, matrix
 const DROP = [{ fall: 26, glide: 16 }, { fall: 7, glide: 12 }]
 const DROP_ACCELERATION = 45
 const OPEN_HEIGHT = 26
+const ZIP_ACCELERATION = 24
+const LET_GO = 0.3 // seconds on a zipline before you can get off again
+const HOP_SPEED = 6
 
 export class PlayerBody {
   private world: CollisionWorld
@@ -135,6 +139,8 @@ export class PlayerBody {
   private airTime = 0
   /** Falling from the sky: 1 in free fall, 2 under a parachute. */
   private drop = 0
+  /** The zipline you are on, counted from 1; negative on the way back to where it begins. */
+  private zip = 0
 
   /** `spawn` is the eye position to start from. */
   constructor(world: CollisionWorld, spawn: THREE.Vector3) {
@@ -149,6 +155,7 @@ export class PlayerBody {
     this.capsule.start.copy(eye).setY(eye.y - EYE_HEIGHT + RADIUS)
     this.fallSpeed = 0
     this.drop = 0
+    this.zip = 0
   }
 
   /** Starts falling from the sky. */
@@ -162,6 +169,10 @@ export class PlayerBody {
     return this.drop > 0
   }
 
+  get zipping() {
+    return this.zip !== 0
+  }
+
   get parachute() {
     return this.drop === 2
   }
@@ -169,10 +180,11 @@ export class PlayerBody {
   /** Everything needed to continue the simulation from this exact moment. */
   getState() {
     const { start, end } = this.capsule
-    return [start.x, start.y, start.z, end.y, this.fallSpeed, this.airTime, this.drop]
+    return [start.x, start.y, start.z, end.y, this.fallSpeed, this.airTime, this.drop, this.zip]
   }
 
-  setState([x, y, z, top, fallSpeed, airTime, drop]: number[]) {
+  setState([x, y, z, top, fallSpeed, airTime, drop, zip]: number[]) {
+    this.zip = ZIPLINES[Math.abs(zip) - 1] ? zip : 0
     this.drop = drop
     this.capsule.start.set(x, y, z)
     this.capsule.end.set(x, top, z)
@@ -193,14 +205,62 @@ export class PlayerBody {
     return target.copy(this.capsule.end).setY(this.capsule.end.y + RADIUS - HEAD_ROOM)
   }
 
-  /** `direction` is a horizontal vector of length 0 or 1, `pace` how fast to walk. */
-  update(delta: number, direction: THREE.Vector3, jump: boolean, crouch = false, pace = 1) {
+  /**
+   * `direction` is a horizontal vector of length 0 or 1, `pace` how fast to walk. With `use` you
+   * get on a zipline, in the direction you look (`yaw`).
+   */
+  update(delta: number, direction: THREE.Vector3, jump: boolean, crouch = false, pace = 1, use = false, yaw = 0) {
+    if (use && this.zip === 0 && this.drop === 0) this.grab(yaw)
+    else if ((use || jump) && this.zip !== 0 && this.airTime > LET_GO) this.letGo(jump)
     const time = Math.min(delta, 0.1)
     const steps = Math.ceil(time / MAX_STEP)
     for (let i = 0; i < steps; i++) this.step(time / steps, direction, jump, crouch, pace)
   }
 
+  private grab(yaw: number) {
+    const near = ziplineNear(this.getEye(new THREE.Vector3()))
+    if (!near) return
+    const { a, b, length } = ZIPLINES[near.index]
+    const ahead = -Math.sin(yaw) * (b.x - a.x) - Math.cos(yaw) * (b.z - a.z) >= 0
+    const forth = near.along < 6 ? true : near.along > length - 6 ? false : ahead
+    this.zip = (near.index + 1) * (forth ? 1 : -1)
+    this.fallSpeed = 0 // the speed along the cable, while you are on it
+    this.airTime = 1e-3
+  }
+
+  private letGo(hop: boolean) {
+    this.zip = 0
+    this.fallSpeed = hop ? -HOP_SPEED : 0
+    this.airTime = COYOTE_TIME
+  }
+
+  private ride(dt: number) {
+    const { a, b, length } = ZIPLINES[Math.abs(this.zip) - 1]
+    const [from, to] = this.zip > 0 ? [a, b] : [b, a]
+    const way = to.clone().sub(from).divideScalar(length)
+    const eye = this.getEye(new THREE.Vector3())
+    this.fallSpeed = Math.min(ZIP_SPEED, this.fallSpeed + ZIP_ACCELERATION * dt)
+    this.airTime += dt
+    const along = eye.clone().sub(from).dot(way)
+    const target = from.clone().addScaledVector(way, along).setY(from.y + way.y * along - HANG)
+    // Swings in under the cable while it takes you along
+    const move = target.sub(eye).multiplyScalar(1 - Math.exp(-9 * dt)).addScaledVector(way, this.fallSpeed * dt)
+    this.capsule.translate(move)
+    const hit = this.world.capsuleIntersect(this.capsule)
+    if (hit && hit.depth > 0.3) {
+      this.capsule.translate(move.negate())
+      this.letGo(false)
+    } else {
+      if (hit) this.capsule.translate(hit.normal.multiplyScalar(hit.depth))
+      if (along > length - STOP) this.letGo(false)
+    }
+  }
+
   private step(dt: number, direction: THREE.Vector3, jump: boolean, crouch: boolean, pace: number) {
+    if (this.zip !== 0) {
+      this.changeHeight(dt, false)
+      return this.ride(dt)
+    }
     this.changeHeight(dt, crouch)
     if (jump && this.airTime < COYOTE_TIME) {
       this.fallSpeed = -JUMP_SPEED

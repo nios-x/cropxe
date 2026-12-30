@@ -9,8 +9,8 @@ import { STAGE_FOV } from './stage'
 import { controls } from './controls'
 import type { GlooWalls } from './glooWalls'
 import type { GunModel } from './gunModel'
-import { HAND_SIZE } from './guns'
-import { createStreak } from './knifeModel'
+import { HAND_SIZE } from './hands'
+import { createStreak, spinKnife } from './knifeModel'
 import type { LocalPlayer } from './localPlayer'
 import { shared } from './shaders'
 import { HELD, MELEE } from './shared/weapons'
@@ -19,6 +19,8 @@ import { game, isInGame } from './store'
 import { crosshair } from './view'
 import type { WeaponFx } from './weaponFx'
 
+const INSPECT_TIME = 2.6 // seconds
+const DRAW_TIME = 0.42
 const BASE_FOV = 75
 /** Where the left hand holds each kind of gun, relative to how it was modelled. */
 const GRIPS: Record<string, [number, number, number]> = {
@@ -55,6 +57,15 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     swing: Infinity,
     side: 1,
     stab: false,
+    /** Seconds since the weapon was drawn, and since you began to look at it from all sides. */
+    out: Infinity,
+    inspect: Infinity,
+    /** A spring that is pushed down when you land, and a lean to the side you walk to. */
+    sag: 0,
+    sagSpeed: 0,
+    airborne: 0,
+    lean: 0,
+    roll: 0,
   })
 
   // Runs after the player has moved the camera, because <GunRig> comes after <Player>.
@@ -84,6 +95,8 @@ export function GunRig({ fx, walls, local, guns }: Props) {
         other.uniforms.uReveal.value = 0
       })
       if (active && ready) audio.draw(knife)
+      s.out = 0
+      s.inspect = Infinity
       s.drawn = ready ? index : -1
     }
     const ads = active ? local.control.ads : 0
@@ -108,6 +121,14 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     controls.sensitivity = settings.get().sensitivity / magnification
 
     // The gun trails slightly behind the camera, bobs with each step and kicks when fired.
+    const moved = (eye.x - s.last.x) * Math.cos(camera.rotation.y) - (eye.z - s.last.z) * Math.sin(camera.rotation.y)
+    s.lean += (THREE.MathUtils.clamp(moved / delta / 7, -1, 1) - s.lean) * (1 - Math.exp(-7 * delta))
+    const { grounded } = local.body
+    if (grounded && s.airborne > 0.2) s.sagSpeed -= Math.min(1.5, 0.5 + s.airborne)
+    s.airborne = grounded ? 0 : s.airborne + delta
+    const step = Math.min(delta, 0.03)
+    s.sagSpeed += (-190 * s.sag - 17 * s.sagSpeed) * step
+    s.sag += s.sagSpeed * step
     s.stride += Math.min(Math.hypot(eye.x - s.last.x, eye.z - s.last.z), 1)
     s.last.copy(eye)
     rig.current.position.copy(eye)
@@ -119,7 +140,14 @@ export function GunRig({ fx, walls, local, guns }: Props) {
       (y + 0.045 * hip) * (1 - ads * 0.25) - Math.abs(Math.cos(s.stride * 1.6)) * 0.014 * hip - (1 - uReveal.value) * 0.08,
       z + s.recoil * 0.09,
     )
-    hand.current.rotation.set(s.recoil * 0.12, 0.04 * hip, 0)
+    s.roll *= Math.exp(-9 * delta)
+    const time = shared.uTime.value
+    hand.current.position.y += (s.sag + Math.sin(time * 1.7) * 0.0022) * hip + Math.min(s.airborne, 0.5) * 0.05 * hip
+    hand.current.rotation.set(
+      s.recoil * 0.12 + s.sag * 1.4 * hip + Math.sin(time * 1.7 + 0.6) * 0.004 * hip,
+      0.04 * hip + Math.sin(s.stride * 1.6) * 0.014 * hip,
+      s.roll * (0.3 + 0.7 * hip) - s.lean * 0.07 * hip + Math.sin(s.stride * 1.6) * 0.018 * hip,
+    )
 
     // Reloading: the gun tips over while the left hand fetches a new magazine
     const { reloading } = local.control
@@ -129,11 +157,41 @@ export function GunRig({ fx, walls, local, guns }: Props) {
     hand.current.rotation.x += s.dip * 0.22
     hand.current.rotation.z += s.dip * 0.5
     const fetch = reloading > 0 ? Math.sin(Math.PI * THREE.MathUtils.clamp((loaded - 0.1) / 0.5, 0, 1)) : 0
+    if (reloading > 0) {
+      // The magazine clicks in, and then the bolt is pulled back
+      const click = bump(loaded, 0.58, 0.7)
+      const pull = bump(loaded, 0.8, 0.97)
+      hand.current.position.y += click * 0.028
+      hand.current.position.z += pull * 0.045
+      hand.current.rotation.x += click * 0.12 + pull * 0.1
+      hand.current.rotation.z -= pull * 0.22
+    }
     const { left, right } = arms
     left.visible = !knife || !ready
     s.swing += delta
     const swung = Math.min(1, s.swing / (s.stab ? 0.5 : 0.34))
     if (knife && swung < 1) swingKnife(hand.current, swung, s.stab, s.side)
+    s.out += delta
+    s.inspect += delta
+    if (controls.inspecting) s.inspect = 0
+    controls.inspecting = false
+    if (ads > 0.05 || reloading > 0 || s.swing < 0.4 || s.recoil > 0.2) s.inspect = Infinity
+    const looked = Math.min(1, s.inspect / INSPECT_TIME)
+    inspect(hand.current, looked, knife)
+    if (!knife && s.out < DRAW_TIME) {
+      // Swings up from below
+      const low = (1 - s.out / DRAW_TIME) ** 2.4
+      hand.current.position.y -= low * 0.26
+      hand.current.position.x += low * 0.07
+      hand.current.rotation.x -= low * 0.95
+      hand.current.rotation.z += low * 0.6
+    }
+    if (knife) {
+      // Twirls around the finger when you take it out, and twice when you show it off
+      const twirl = 1 - Math.min(1, s.out / 0.5)
+      const show = THREE.MathUtils.smootherstep(looked, 0.08, 0.36) + THREE.MathUtils.smootherstep(looked, 0.72, 0.95)
+      spinKnife(gun.object, (looked < 1 ? show : 1 - twirl ** 2.2) * Math.PI * 2)
+    }
     streak.mesh.visible = !ready || (knife && !s.stab && swung < 1)
     streak.mesh.rotation.set(-1.05, s.side * 0.35, 0)
     streak.uniforms.uTime.value = swung
@@ -160,6 +218,7 @@ export function GunRig({ fx, walls, local, guns }: Props) {
       if (lens < 0.3) fx.flash(s.muzzle, 0.14 + recoil * 0.14, gun.color)
       uHeat.value = arc ? 0.5 : 1
       s.recoil = Math.min(1.5, Math.max(s.recoil, recoil))
+      s.roll = (Math.random() - 0.5) * Math.min(1, recoil) * 0.16
       shared.uKick.value = Math.max(shared.uKick.value, Math.min(1, recoil))
     }
 
@@ -198,6 +257,23 @@ export function GunRig({ fx, walls, local, guns }: Props) {
   )
 }
 
+/** Rises from 0 to 1 and falls back again while `t` goes from `from` to `to`. */
+const bump = (t: number, from: number, to: number) => Math.sin(Math.PI * THREE.MathUtils.clamp((t - from) / (to - from), 0, 1))
+
+/** Holds what is in hand up to your eyes and turns it over. `t` runs from 0 to 1. */
+function inspect({ position, rotation }: THREE.Object3D, t: number, knife: boolean) {
+  if (t >= 1) return
+  const { smootherstep } = THREE.MathUtils
+  const up = smootherstep(t, 0, 0.16) * (1 - smootherstep(t, 0.86, 1))
+  const over = smootherstep(t, 0.44, 0.62) * up
+  position.x -= up * (knife ? 0.13 : 0.09)
+  position.y += up * (knife ? 0.1 : 0.03)
+  position.z -= up * (knife ? 0.1 : 0)
+  rotation.y += up * (knife ? 0.75 : 0.85) - over * (knife ? 1.3 : 1.2)
+  rotation.z += over * (knife ? 0.35 : -0.5)
+  rotation.x += up * 0.15
+}
+
 /** `t` runs from 0 to 1. A slash goes across the view, a stab pulls back and then shoots forward. */
 function swingKnife({ position, rotation }: THREE.Object3D, t: number, stab: boolean, side: number) {
   const out = Math.sin(Math.PI * t)
@@ -209,10 +285,12 @@ function swingKnife({ position, rotation }: THREE.Object3D, t: number, stab: boo
     rotation.x -= push * 0.55
     return
   }
+  // The arm always comes from the right: only the wrist turns the blade past the middle
   const across = side * (1 - 2 * (1 - (1 - t) ** 3))
-  position.x += (across * 0.26 - 0.2) * out
+  position.x += (across * 0.24 - 0.08) * out
   position.y += 0.09 * out
-  position.z -= 0.14 * out
-  rotation.y -= across * 0.9 * out
-  rotation.z += side * 1.1 * out
+  position.z -= 0.16 * out
+  rotation.y += (0.42 - across * 0.28) * out
+  rotation.z += (side * 0.75 + 0.2) * out
+  rotation.x -= 0.25 * out
 }

@@ -1,4 +1,4 @@
-# Cropxey game server
+# Cropxe game server
 
 Runs accounts, lobbies, matchmaking and every match over WebSockets. Needs Node 22.18 or newer, and `npm install` in
 both `backend/` and `frontend/`: the server uses the game rules in `frontend/src/shared/` and the

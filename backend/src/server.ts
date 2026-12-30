@@ -30,6 +30,7 @@ class Client implements Peer {
   name = 'Player'
   skin: SkinId = 'kite'
   level = 1
+  rating = 0
   account: string | null = null
   responsive = true
   private socket: WebSocket
@@ -40,11 +41,12 @@ class Client implements Peer {
     this.socket = socket
   }
 
-  use({ id, name, skin, level }: Profile) {
+  use({ id, name, skin, level, rating }: Profile) {
     this.account = id
     this.name = name
     this.skin = skin
     this.level = level
+    this.rating = rating
   }
 
   send(message: ServerMessage) {
@@ -79,6 +81,7 @@ export async function startServer({ port, wait, data = ':memory:' }: { port: num
     for (const { account } of peers) if (account) social.changed(account)
   }
   matchmaker.onFinish = (room) => social.record(room)
+  matchmaker.onAbandon = (room, player) => social.abandon(room, player)
 
   const app = express()
   app.disable('x-powered-by')
@@ -173,6 +176,9 @@ export async function startServer({ port, wait, data = ':memory:' }: { port: num
         break
       case 'switchSide':
         lobbies.switchSide(client)
+        break
+      case 'moveMember':
+        if (typeof message.id === 'number') lobbies.switchSide(client, message.id)
         break
       case 'setup':
         if (isModeId(message.mode)) lobbies.setup(client, message.mode, message.open === true)

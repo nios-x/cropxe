@@ -27,7 +27,7 @@ let invitedTo = new URLSearchParams(location.search).get('lobby')
 type SceneMessage = ServerMessage | { t: 'snapshot'; snapshot: Snapshot }
 
 /** Messages that matter even when you are not in a match. */
-const OUTSIDE = new Set<ServerMessage['t']>(['pong', 'error', 'notice', 'account', 'friends', 'invite', 'queued', 'lobby', 'match'])
+const OUTSIDE = new Set<ServerMessage['t']>(['pong', 'error', 'notice', 'account', 'rated', 'friends', 'invite', 'queued', 'lobby', 'match'])
 
 /** The connection to the game server, and what it says about the other players. */
 class Online {
@@ -115,6 +115,11 @@ class Online {
 
   setReady(ready: boolean) {
     this.send({ t: 'ready', ready })
+  }
+
+  /** As the host: puts someone else on the other team. */
+  moveMember(id: number) {
+    this.send({ t: 'moveMember', id })
   }
 
   switchSide() {
@@ -238,6 +243,9 @@ class Online {
         if (message.token) localStorage.setItem(TOKEN_KEY, message.token)
         game.set({ me: message.me })
         break
+      case 'rated':
+        game.set({ rated: { before: message.before, after: message.after } })
+        break
       case 'friends':
         game.set({ friends: message.friends, requests: message.requests })
         break
@@ -262,7 +270,7 @@ class Online {
       }
       case 'match':
         this.history = []
-        game.set({ screen: 'match', mode: message.mode, you: message.you, players: message.players, gone: [], queue: null, kills: 0, feed: [] })
+        game.set({ screen: 'match', rated: null, mode: message.mode, you: message.you, players: message.players, gone: [], queue: null, kills: 0, feed: [] })
         audio.matchFound()
         break
       case 'round': {

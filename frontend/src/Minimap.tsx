@@ -6,6 +6,7 @@ import { shared } from './shaders'
 import { isTouch, settings } from './settings'
 import { zoneAt } from './shared/zone'
 import { hasGun } from './shared/loot'
+import { ZIPLINES } from './shared/ziplines'
 import { game } from './store'
 
 const SIZE = isTouch ? 104 : 176
@@ -52,6 +53,14 @@ export function Minimap({ heading }: { heading: () => number }) {
         context.stroke()
         context.setLineDash([])
       }
+      context.beginPath()
+      for (const { a, b } of ZIPLINES) {
+        context.moveTo(a.x, a.z)
+        context.lineTo(b.x, b.z)
+      }
+      context.strokeStyle = '#7df3ff'
+      context.lineWidth = (1.5 * scale) / zoom
+      context.stroke()
       const dot = (4 * scale) / zoom
       for (const { kind, x, z } of groundLoot.values()) {
         if (hasGun(guns, kind) || Math.abs(x - me.x) > reach || Math.abs(z - me.z) > reach) continue

@@ -111,6 +111,9 @@ class Controls {
     this.turn.pitch -= y * RADIANS_PER_PIXEL * this.sensitivity
   }
 
+  /** Set when you want to see what you are holding from all sides. */
+  inspecting = false
+
   /** Takes out the knife, or whatever you had before it. */
   knife() {
     const { weapon, guns } = game.get()
@@ -175,6 +178,8 @@ class Controls {
       if (e.code === 'KeyR') this.tapped |= BUTTON.reload
       if (e.code === 'KeyQ') this.tapped |= BUTTON.wall
       if (e.code === 'KeyM') audio.setVolume(audio.volume > 0 ? 0 : 0.7)
+      if (e.code === 'KeyF') this.tapped |= BUTTON.use
+      if (e.code === 'KeyY') this.inspecting = true
       if (e.code === 'KeyV' || e.code === 'Digit7') this.knife()
       const index = Number(/^Digit(\d)$/.exec(e.code)?.[1]) - 1
       if (index in WEAPONS && hasGun(game.get().guns, index)) game.set({ weapon: index })

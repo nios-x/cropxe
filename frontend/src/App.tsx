@@ -23,7 +23,7 @@ export default function App() {
     <div className="relative h-dvh overflow-hidden bg-slate-900 font-sans text-white">
       {/* The key starts over with another quality, as everything is built for one of them */}
       <Canvas key={graphics} flat={low} gl={{ antialias: false, powerPreference: 'high-performance' }} shadows={low ? false : 'percentage'} dpr={graphics === 'high' ? [1, 2] : low ? 1 : [1, 1.25]} camera={{ position: [125, 42, 0], fov: 75, far: 12000 }}>
-        <hemisphereLight args={['#bfe0ff', '#8a7a5c', 1.5]} />
+        <hemisphereLight args={['#bfe0ff', '#8a7a5c', graphics === 'high' ? 1.35 : 1.5]} />
         <Scene />
         {low ? (
           <>
@@ -32,7 +32,10 @@ export default function App() {
             <AdaptiveResolution />
           </>
         ) : (
-          <Effects />
+          <>
+            <Effects />
+            <AdaptiveResolution />
+          </>
         )}
       </Canvas>
       {isInGame(screen) && <Hud />}

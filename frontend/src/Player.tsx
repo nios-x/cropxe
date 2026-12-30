@@ -10,6 +10,7 @@ import type { CollisionWorld } from './shared/collisionWorld'
 import { TICK } from './shared/constants'
 import { BUTTON, allowedButtons, type Input } from './shared/player'
 import { WEAPONS } from './shared/weapons'
+import { ziplineNear } from './shared/ziplines'
 import { zoneAt } from './shared/zone'
 import { game, isInGame } from './store'
 import { placeCamera } from './stage'
@@ -40,6 +41,7 @@ export function Player({ local, walls, world }: Props) {
     /** How far behind you the camera is. */
     chase: 0,
     reloading: false,
+    zipping: false,
   })
 
   useEffect(() => controls.attach(canvas), [canvas])
@@ -111,8 +113,10 @@ export function Player({ local, walls, world }: Props) {
       }
       if (screen === 'match' && inputs.length > 0) online.sendInputs(inputs)
       local.view(local.seen, s.late, delta)
-      const { dropping, parachute } = local.body
-      audio.wind(dropping ? (parachute ? 0.35 : 1) : 0)
+      const { dropping, parachute, zipping } = local.body
+      if (zipping !== s.zipping) audio.zip(zipping)
+      s.zipping = zipping
+      audio.wind(dropping ? (parachute ? 0.35 : 1) : zipping ? 0.5 : 0)
 
       // While falling you see yourself from behind
       s.chase += (Number(dropping) - s.chase) * (1 - Math.exp(-(dropping ? 9 : 14) * delta))
@@ -128,7 +132,7 @@ export function Player({ local, walls, world }: Props) {
       const reloading = control.reloading > 0
       if (reloading && !s.reloading) audio.reload(WEAPONS[control.weapon].reload)
       s.reloading = reloading
-      game.set({ ammo: control.ammo[control.weapon] ?? 0, reloading, drop: dropping ? (parachute ? 'parachute' : 'fall') : null })
+      game.set({ ammo: control.ammo[control.weapon] ?? 0, reloading, drop: dropping ? (parachute ? 'parachute' : 'fall') : null, zip: zipping ? 'riding' : !dropping && !frozen && ziplineNear(local.seen) ? 'near' : null })
 
       if (local.body.grounded) s.stride += Math.min(1, Math.hypot(local.seen.x - s.last.x, local.seen.z - s.last.z))
       if (s.stride > STEP_LENGTH) {

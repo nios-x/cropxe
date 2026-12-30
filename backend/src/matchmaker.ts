@@ -3,6 +3,7 @@ import { MODES, placesIn, type ModeId } from '../../frontend/src/shared/modes.ts
 import type { Nav } from './nav.ts'
 import type { Peer } from './player.ts'
 import { Room } from './room.ts'
+import type { Player } from './player.ts'
 
 /** Milliseconds the first player waits before bots take the empty places. */
 const DEFAULT_WAIT = 12_000
@@ -10,7 +11,7 @@ const STATUS_EVERY = 1000
 
 /** People who queue together. `sides` says who is with whom, where a mode has two teams. */
 type Party = { peers: Peer[]; sides: number[] }
-type Queue = { mode: ModeId; parties: Party[]; since: number; lastStatus: number }
+type Queue = { mode: ModeId; parties: Party[]; since: number; lastStatus: number; custom?: boolean }
 type Options = { wait?: number }
 
 /** Puts players who pick the same mode into a match. */
@@ -20,6 +21,8 @@ export class Matchmaker {
   onChange: (peers: Peer[]) => void = () => {}
   /** Called when a match has been played to the end. */
   onFinish: (room: Room) => void = () => {}
+  /** Called when someone walks out of a match that isn't over. */
+  onAbandon: (room: Room, player: Player) => void = () => {}
   private queues = new Set<Queue>()
   private map: Octree
   private nav: Nav
@@ -42,10 +45,10 @@ export class Matchmaker {
     else this.onChange(peers)
   }
 
-  /** Starts a match right away, with bots in the empty places. */
+  /** Starts a custom game right away, with bots in the empty places. It doesn't count for anyone's rank. */
   startPrivate(peers: Peer[], mode: ModeId, now: number, sides: number[]) {
     for (const peer of peers) this.leave(peer)
-    this.start({ mode, parties: [{ peers, sides }], since: now, lastStatus: now }, now)
+    this.start({ mode, parties: [{ peers, sides }], since: now, lastStatus: now, custom: true }, now)
   }
 
   /** Takes a player out of their match, or out of their queue with their whole party. */
@@ -59,6 +62,7 @@ export class Matchmaker {
     }
     const room = this.roomOf(peer)
     if (!room) return
+    this.onAbandon(room, room.players.find((player) => player.peer === peer)!)
     room.leave(peer)
     this.onChange([peer])
   }
@@ -93,9 +97,11 @@ export class Matchmaker {
   }
 
   private start(queue: Queue, now: number) {
-    const { mode, parties } = queue
+    const { mode, parties, custom } = queue
+    // Friends on both sides could decide between them who wins
+    const fair = MODES[mode].teams > 2 || parties.every(({ sides }) => sides.every((side) => side === sides[0]))
     this.queues.delete(queue)
-    this.rooms.add(new Room(mode, seat(mode, parties) ?? peersIn(queue), this.map, this.nav, now))
+    this.rooms.add(new Room(mode, seat(mode, parties) ?? peersIn(queue), this.map, this.nav, now, !custom && fair))
     this.onChange(peersIn(queue))
   }
 

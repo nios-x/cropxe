@@ -2,7 +2,7 @@
 # same two commands and leave "Root Directory" empty.
 services:
   - type: web
-    name: cropxey
+    name: cropxe
     runtime: node
     region: singapore
     plan: free

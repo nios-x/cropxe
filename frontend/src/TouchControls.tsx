@@ -12,6 +12,7 @@ const round = 'pointer-events-auto absolute grid touch-none place-items-center r
 export function TouchControls() {
   const drop = useGame((state) => state.drop)
   const inMatch = useGame((state) => state.screen === 'match')
+  const zip = useGame((state) => state.zip)
   const walls = useGame((state) => state.walls)
   const knife = useGame((state) => state.weapon === MELEE)
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null)
@@ -58,6 +59,7 @@ export function TouchControls() {
           <Switch name="crouch" label="Crouch" button={BUTTON.crouch} className="bottom-3 right-3 size-14" />
         </>
       )}
+      {zip && <Hold key={zip} name="zip" label={zip === 'near' ? 'Ride the zipline' : 'Let go of the zipline'} button={BUTTON.use} className="bottom-40 right-3 size-16 bg-sun/85! text-ink" iconClass="size-8" />}
       {drop !== 'parachute' && (
         <Hold name="jump" label={drop ? 'Open the parachute' : 'Jump'} button={BUTTON.jump} className={drop ? 'bottom-16 right-16 size-24 bg-sun/80! text-ink' : 'bottom-20 right-3 size-14'} />
       )}
