@@ -38,7 +38,7 @@ const BETWEEN_SAYINGS = 1500
 const SWEEP = [[0, 0], [0.16, 0], [-0.16, 0], [0.32, 0], [-0.32, 0], [0, 0.2], [0, -0.25]]
 const BOT_NAMES = [
   'Nova', 'Rook', 'Pixel', 'Ember', 'Vortex', 'Kestrel', 'Onyx', 'Turbo', 'Mango', 'Cipher',
-  'Blitz', 'Sable', 'Comet', 'Drift', 'Fable', 'Gizmo', 'Halo', 'Jinx', 'Lynx', 'Zephyr',
+  'Blitz', 'Sable', 'Comet', 'Drift', 'Fable', 'Gizmo', 'Halo', 'Jinx', 'Falcon', 'Zephyr',
 ]
 
 type Wall = { id: number; at: THREE.Vector3; owner: Player; solid: Octree; health: number }
