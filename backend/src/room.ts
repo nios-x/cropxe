@@ -546,7 +546,9 @@ export class Room {
   }
 
   private kill(victim: Player, killer: Player | null, weapon: number | null, head: boolean) {
-    victim.place = this.aliveTeams().length
+    // A team gets as far as the last of its players
+    const place = this.aliveTeams().length
+    for (const mate of this.players) if (mate.team === victim.team) mate.place = place
     victim.alive = false
     victim.health = 0
     victim.beaming = false
@@ -630,6 +632,7 @@ export class Room {
     const present = [...new Set(this.players.filter(({ gone }) => !gone).map(({ team }) => team))]
     if (present.length > 1 || Math.max(...this.scores) >= this.mode.roundsToWin) return
     this.scores[present[0]] = this.mode.roundsToWin
+    for (const player of this.players) if (player.team === present[0]) player.place = 1
     this.finish()
   }
 
@@ -638,9 +641,7 @@ export class Room {
     const standings = this.players
       .map((player) => ({ ...info(player), kills: player.kills, damage: Math.round(player.damage), place: player.place }))
       .sort((a, b) =>
-        this.mode.teams > 2
-          ? a.place - b.place
-          : Number(b.team === winner) - Number(a.team === winner) || b.kills - a.kills || b.damage - a.damage,
+        (this.mode.teams > 2 ? a.place - b.place : Number(b.team === winner) - Number(a.team === winner)) || b.kills - a.kills || b.damage - a.damage,
       )
     this.broadcast({ t: 'matchEnd', winner, standings })
     this.results = { winner, standings }

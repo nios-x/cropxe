@@ -1,3 +1,4 @@
+import { placeAmongAll } from '../../frontend/src/shared/ranks.ts'
 import type { Friend } from '../../frontend/src/shared/protocol.ts'
 import type { Accounts } from './accounts.ts'
 import type { Lobbies } from './lobby.ts'
@@ -69,7 +70,7 @@ export class Social {
       const won = team === results!.winner
       const tally = { matches: 1, wins: Number(won), kills, headshots, damage: Math.round(damage), pads, barrels }
       peer.send({ t: 'earned', ...this.accounts.record(peer.account, tally) })
-      if (ranked) peer.send({ t: 'rated', ...this.accounts.rate(peer.account, { solo: mode.teams > 2, won, place, kills }) })
+      if (ranked) peer.send({ t: 'rated', ...this.accounts.rate(peer.account, { solo: mode.teams > 2, won, place: placeAmongAll(place, mode.teamSize), kills }) })
       this.update(peer)
     }
   }
@@ -78,7 +79,7 @@ export class Social {
   abandon({ ranked, mode, players }: Room, { peer, kills, alive, place }: Player) {
     if (!ranked || !peer?.account) return
     const solo = mode.teams > 2
-    const { before, after } = this.accounts.rate(peer.account, { solo, won: false, place: solo && !alive ? place : players.length, kills: alive ? 0 : kills })
+    const { before, after } = this.accounts.rate(peer.account, { solo, won: false, place: solo && !alive ? placeAmongAll(place, mode.teamSize) : players.length, kills: alive ? 0 : kills })
     if (after < before) peer.send({ t: 'notice', message: `You left a ranked match and lost ${before - after} points.` })
     this.update(peer)
   }

@@ -129,10 +129,20 @@ const peersIn = ({ parties }: Queue) => parties.flatMap(({ peers }) => peers)
 /** Finds everyone a seat so that parties stay together, or returns null if they don't fit. */
 export function seat(mode: ModeId, parties: Party[]): (Peer | null)[] | null {
   const { teams, teamSize } = MODES[mode]
-  const seats: (Peer | null)[] = Array.from({ length: teams * teamSize }, () => null)
+  const sitDown = (members: Peer[][]) => {
+    const seats: (Peer | null)[] = Array.from({ length: teams * teamSize }, () => null)
+    members.forEach((team, t) => team.forEach((peer, i) => (seats[i * teams + t] = peer)))
+    return seats
+  }
   if (teams > 2) {
-    const peers = parties.flatMap(({ peers }) => peers)
-    return peers.length <= seats.length ? seats.map((_, i) => peers[i] ?? null) : null
+    const members: Peer[][] = Array.from({ length: teams }, () => [])
+    // The largest groups first. With teams of up to 4, that always finds room if there is any
+    for (const group of parties.flatMap(({ peers }) => split(peers, teamSize)).sort((a, b) => b.length - a.length)) {
+      const team = members.find((team) => team.length + group.length <= teamSize)
+      if (!team) return null
+      team.push(...group)
+    }
+    return sitDown(members)
   }
   // Two teams: every party can play either way round, so try both
   const place = (index: number, members: Peer[][]): Peer[][] | null => {
@@ -146,6 +156,9 @@ export function seat(mode: ModeId, parties: Party[]): (Peer | null)[] | null {
     return null
   }
   const members = place(0, [[], []])
-  members?.forEach((team, t) => team.forEach((peer, i) => (seats[i * teams + t] = peer)))
-  return members && seats
+  return members && sitDown(members)
 }
+
+/** A party too large for one team plays as several, in the order of the lobby (Home.tsx says so too). */
+const split = (peers: Peer[], teamSize: number) =>
+  Array.from({ length: Math.ceil(peers.length / teamSize) }, (_, i) => peers.slice(i * teamSize, (i + 1) * teamSize))

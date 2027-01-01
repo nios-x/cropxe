@@ -19,12 +19,13 @@ function Board() {
 
   const team = players[you]?.team
   const stats = new Map(net.map((entry) => [entry.id, entry]))
+  const { teams, teamSize } = MODES[mode]
   const sorted = [...players].sort((a, b) => {
     const [x, y] = [stats.get(a.id), stats.get(b.id)]
-    return (y?.kills ?? 0) - (x?.kills ?? 0) || Number(y?.alive ?? true) - Number(x?.alive ?? true) || a.id - b.id
+    return Number(b.team === team) - Number(a.team === team) || (y?.kills ?? 0) - (x?.kills ?? 0) || Number(y?.alive ?? true) - Number(x?.alive ?? true) || a.id - b.id
   })
   const half = Math.ceil(sorted.length / 2)
-  const sides = MODES[mode].teams > 2
+  const sides = teams > 2
     ? [{ title: 'Players', color: undefined, players: sorted.slice(0, half) }, { title: '', color: undefined, players: sorted.slice(half) }]
     : [
         { title: 'Your team', color: FRIEND, players: sorted.filter((player) => player.team === team) },
@@ -45,7 +46,7 @@ function Board() {
               </tr>
             </thead>
             <tbody>
-              {players.map((player) => <Row key={player.id} player={player} stats={stats.get(player.id)} mine={player.id === you} />)}
+              {players.map((player) => <Row key={player.id} player={player} stats={stats.get(player.id)} mine={player.id === you} mate={teams > 2 && teamSize > 1 && player.team === team} />)}
             </tbody>
           </table>
         ))}
@@ -55,13 +56,14 @@ function Board() {
   )
 }
 
-function Row({ player: { id, name, bot }, stats, mine }: { player: PlayerInfo; stats: NetStats | undefined; mine: boolean }) {
+/** `mate` is for teammates who aren't under a heading of their own. */
+function Row({ player: { id, name, bot }, stats, mine, mate }: { player: PlayerInfo; stats: NetStats | undefined; mine: boolean; mate: boolean }) {
   const gone = useGame((state) => state.gone.includes(id))
   const { ping = null, jitter = null, loss = null, kills = 0, alive = true } = stats ?? {}
   const connected = !bot && !gone
   return (
     <tr className={`text-right leading-7 flat:leading-6 ${mine ? 'bg-[#0d4a70] font-semibold' : 'odd:bg-white/5'} ${alive && !gone ? '' : 'text-white/50'}`}>
-      <td className="truncate pl-2 text-left">{name}{gone ? ' (left)' : !alive && ' (out)'}</td>
+      <td className="truncate pl-2 text-left" style={{ color: mate && !mine ? FRIEND : undefined }}>{name}{gone ? ' (left)' : !alive && ' (out)'}</td>
       <td>{kills}</td>
       {connected ? (
         <>

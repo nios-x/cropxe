@@ -209,6 +209,26 @@ test('an account is kept, and friends find each other', async () => {
   await closeAll([again])
 })
 
+test('friends and strangers share a team in a battleground', async () => {
+  const stranger = await Tester.join('squad', 'Stranger')
+  const people = await gather('Ann', 'Ben')
+  const [ann, ben] = people
+  ann.send({ t: 'setup', mode: 'squad', open: true })
+  ben.send({ t: 'ready', ready: true })
+  await until(() => ann.lobby!.mode === 'squad' && ann.lobby!.members[1].ready)
+  ann.send({ t: 'start' })
+  await until(() => [stranger, ...people].every(({ match }) => match))
+  assert.equal(new Set([stranger, ...people].map(teamOf)).size, 1)
+  const { players } = ann.match!
+  assert.equal(players.length, 20)
+  assert.equal(players.filter(({ team }) => team === teamOf(ann)).length, 4)
+  // You see how your teammates are doing, but not the others
+  await until(() => ann.snapshots.length > 0)
+  const { players: seen } = ann.snapshots.at(-1)!
+  assert.deepEqual(seen.filter(({ health }) => health !== null).map(({ id }) => players[id].team), Array(3).fill(teamOf(ann)))
+  await closeAll([stranger, ...people])
+})
+
 test('snapshots arrive about 30 times a second', async () => {
   const a = await Tester.join('battleground')
   await until(() => a.snapshots.length > 0)

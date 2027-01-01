@@ -6,6 +6,7 @@ import { shared } from './shaders'
 import { isTouch, settings } from './settings'
 import { zoneAt } from './shared/zone'
 import { hasGun } from './shared/loot'
+import { MODES } from './shared/modes'
 import { JUMP_PADS } from './shared/pads'
 import { ENEMY } from './teamColors'
 import { ZIPLINES } from './shared/ziplines'
@@ -27,7 +28,7 @@ export function Minimap({ heading }: { heading: () => number }) {
     const draw = () => {
       const { zone, mode, players, you, guns, supplies, marks } = game.get()
       const me = shared.uPlayer.value
-      const reach = mode === 'battleground' ? 110 : 60 // world units from the middle to the edge
+      const reach = mode && MODES[mode].teams > 2 ? 110 : 60 // world units from the middle to the edge
       const zoom = (SIZE * scale) / (reach * 2)
       context.setTransform(1, 0, 0, 1, 0, 0)
       context.fillStyle = '#1b4a66'
@@ -101,7 +102,7 @@ export function Minimap({ heading }: { heading: () => number }) {
       if (players.length > 0) {
         for (const { id, x, z } of online.playersAt(online.viewTime)) {
           if (players[id]?.team !== players[you]?.team) continue
-          circle(x, z, (4.5 * scale) / zoom)
+          circle(...near(x, z), (4.5 * scale) / zoom)
           context.fillStyle = '#38b6ff'
           context.fill()
           context.strokeStyle = '#04101f'

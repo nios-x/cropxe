@@ -34,7 +34,11 @@ export function rankOf(rating: number): Rank {
 /** Points for a place among 20 in a battleground, best first: up to this place, that many. */
 const PLACES = [[1, 40], [3, 26], [6, 16], [10, 6], [15, -8], [Infinity, -14]]
 
+/** `solo` is for a battleground, where the place counts. */
 type Outcome = { solo: boolean; won: boolean; place: number; kills: number }
+
+/** Where a team came, as a place among everyone: as if the others in it had all done better. */
+export const placeAmongAll = (place: number, teamSize: number) => (place === 1 ? 1 : place * teamSize)
 
 /** The rating after a ranked match. */
 export function rateMatch(rating: number, { solo, won, place, kills }: Outcome) {

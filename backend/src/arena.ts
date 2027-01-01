@@ -8,8 +8,8 @@ export type Arena = { x: number; z: number; radius: number; spawns: THREE.Vector
 export function pickArena(nav: Nav, mode: Mode, teams: number[]): Arena {
   const { x, z } = mode.teams > 2 ? { x: 0, z: 0 } : pickCenter(nav, mode.radius)
   const { radius } = mode
-  const cells = mode.teams > 2 ? spread(nav, radius * 0.9, teams.length) : opposite(nav, x, z, radius, teams)
-  const spawns = cells.map((cell) => nav.spawnPoint(cell))
+  const places = mode.teams > 2 ? spread(nav, radius * 0.9, mode.teams) : opposite(x, z, radius)
+  const spawns = gather(nav, x, z, radius * 0.9, teams.map((team) => places[team])).map((cell) => nav.spawnPoint(cell))
   const yaws = spawns.map((spawn) => Math.atan2(spawn.x - x, spawn.z - z)) // face the middle
   return { x, z, radius, spawns, yaws }
 }
@@ -26,45 +26,43 @@ function pickCenter(nav: Nav, radius: number) {
   return best
 }
 
-/** Each team starts together, on its own side of the arena. */
-function opposite(nav: Nav, x: number, z: number, radius: number, teams: number[]) {
+type Place = { x: number; z: number }
+
+/** Two teams start on opposite sides of the arena. */
+function opposite(x: number, z: number, radius: number): Place[] {
   const angle = Math.random() * Math.PI * 2
-  const cells = nav.cellsWithin(x, z, radius * 0.9).map((cell) => ({ cell, at: nav.center(cell) }))
-  const taken: { x: number; z: number }[] = []
-  return teams.map((team) => {
-    const side = angle + team * Math.PI
-    const goalX = x + Math.cos(side) * radius * 0.75
-    const goalZ = z + Math.sin(side) * radius * 0.75
+  return [angle, angle + Math.PI].map((side) => ({ x: x + Math.cos(side) * radius * 0.75, z: z + Math.sin(side) * radius * 0.75 }))
+}
+
+/** The free cell closest to where each player should start, so that a team stands together. */
+function gather(nav: Nav, x: number, z: number, radius: number, goals: Place[]) {
+  const cells = nav.cellsWithin(x, z, radius).map((cell) => ({ cell, at: nav.center(cell) }))
+  const taken: Place[] = []
+  return goals.map((goal) => {
     let best = cells[0]
     let bestDistance = Infinity
     for (const candidate of cells) {
       const { at } = candidate
-      if (taken.some((other) => Math.hypot(other.x - at.x, other.z - at.z) < 3)) continue
-      const distance = Math.hypot(at.x - goalX, at.z - goalZ)
-      if (distance < bestDistance) [best, bestDistance] = [candidate, distance]
+      const distance = Math.hypot(at.x - goal.x, at.z - goal.z)
+      if (distance >= bestDistance || taken.some((other) => Math.hypot(other.x - at.x, other.z - at.z) < 3)) continue
+      ;[best, bestDistance] = [candidate, distance]
     }
     taken.push(best.at)
     return best.cell
   })
 }
 
-/** Everyone for themselves: as far apart as possible. */
-function spread(nav: Nav, radius: number, count: number) {
+/** Many teams start as far apart as possible. */
+function spread(nav: Nav, radius: number, count: number): Place[] {
   const cells = nav.cellsWithin(0, 0, radius)
-  const chosen: number[] = []
+  const chosen: Place[] = []
   while (chosen.length < count) {
-    let best = cells[0]
+    let best = { x: 0, z: 0 }
     let bestDistance = -1
     for (let i = 0; i < 30; i++) {
-      const cell = cells[Math.floor(Math.random() * cells.length)]
-      const at = nav.center(cell)
-      const distance = Math.min(
-        ...chosen.map((other) => {
-          const there = nav.center(other)
-          return Math.hypot(there.x - at.x, there.z - at.z)
-        }),
-      )
-      if (distance > bestDistance) [best, bestDistance] = [cell, distance]
+      const at = nav.center(cells[Math.floor(Math.random() * cells.length)])
+      const distance = Math.min(...chosen.map((other) => Math.hypot(other.x - at.x, other.z - at.z)))
+      if (distance > bestDistance) [best, bestDistance] = [at, distance]
     }
     chosen.push(best)
   }

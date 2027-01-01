@@ -212,18 +212,21 @@ function Score() {
   const alive = useGame((state) => state.alive)
   const kills = useGame((state) => state.kills)
   const zone = useGame((state) => state.zone)
+  const teamsLeft = useGame((state) => new Set(state.net.filter(({ alive }) => alive).map(({ id }) => state.players[id]?.team)).size)
   const now = useClock(200)
   if (!mode || !zone) return null
-  const { name, teams, roundsToWin } = MODES[mode]
+  const { name, teams, teamSize, roundsToWin } = MODES[mode]
   const untilMove = (zone.start - now) / 1000
   const untilStop = (zone.end - now) / 1000
   return (
     <div className={`absolute left-1/2 top-4 flex -translate-x-1/2 flex-col items-center gap-1.5 ${shadow}`}>
-      <div className={`${panel} flex items-center gap-4 px-4 py-2`}>
+      <div className={`${panel} flex items-center gap-4 px-4 py-2 ${teams > 2 && teamSize > 1 ? 'flat:gap-2.5 flat:px-2.5 flat:text-xs' : ''}`}>
         {teams > 2 ? (
           <>
-            <span><b className="text-xl">{alive}</b> alive</span>
-            <span><b className="text-xl">{kills}</b> {kills === 1 ? 'kill' : 'kills'}</span>
+            {/* Not known yet in the first second */}
+            {teamSize > 1 && <span><b className="text-[1.25em] leading-7">{teamsLeft || teams}</b> {teamsLeft === 1 ? 'team' : 'teams'}</span>}
+            <span><b className="text-[1.25em] leading-7">{alive}</b> alive</span>
+            <span><b className="text-[1.25em] leading-7">{kills}</b> {kills === 1 ? 'kill' : 'kills'}</span>
           </>
         ) : (
           <>
@@ -300,7 +303,7 @@ function Banner() {
     title = roundWinner === team ? 'Round won' : 'Round lost'
   } else if (seconds > 0) {
     title = String(seconds)
-    detail = mode && MODES[mode].teams > 2 ? 'Be the last one standing' : `Round ${round}`
+    detail = !mode || MODES[mode].teams === 2 ? `Round ${round}` : MODES[mode].teamSize > 1 ? 'Be the last team standing' : 'Be the last one standing'
   } else if (dead) {
     title = 'You are out'
     detail = spectating !== null && <>Watching <PlayerName id={spectating} />. {isTouch ? 'Tap' : 'Click'} for the next player.</>

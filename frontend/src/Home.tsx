@@ -9,9 +9,9 @@ import { Ping } from './Ping'
 import { RankBadge, RankProgress } from './Rank'
 import { isTouch } from './settings'
 import { SettingsPanel } from './SettingsPanel'
-import { MODES, placesIn, type ModeId } from './shared/modes'
+import { BATTLEGROUNDS, MODES, placesIn, type Mode, type ModeId } from './shared/modes'
 import { POWERS, POWER_OF } from './shared/powers'
-import type { Friend, LobbyMember } from './shared/protocol'
+import type { Friend, LobbyInfo, LobbyMember } from './shared/protocol'
 import { LEADS, SKINS, SKIN_IDS, type SkinId } from './shared/skins'
 import { stage } from './stage'
 import { game, useGame } from './store'
@@ -277,7 +277,7 @@ function Party({ onInvite }: { onInvite: () => void }) {
       {Array.from({ length: free }, (_, i) => (
         <div key={members[i]?.id ?? `free${i}`} ref={(label) => void (labels.current[i] = label)} className="absolute left-0 top-0 grid justify-items-center">
           {members[i] ? (
-            <MemberLabel member={members[i]} host={members[i] === lobby.members[0]} teams={!lobby.open && MODES[lobby.mode].teams === 2} />
+            <MemberLabel member={members[i]} host={members[i] === lobby.members[0]} team={teamOf(lobby, members[i])} />
           ) : (
             <Button aria-label="Invite a friend" title="Invite a friend" className="mt-[35%] translate-y-full px-3! opacity-80 hover:opacity-100" onClick={() => {
               void copyInvite()
@@ -293,15 +293,28 @@ function Party({ onInvite }: { onInvite: () => void }) {
 }
 
 const SIDES = [{ name: 'Blue team', color: '#9fdcff' }, { name: 'Red team', color: '#ffb199' }]
+/** For a lobby that is too large for one team in a battleground. */
+const TEAM_COLORS = ['#9fdcff', '#ffb199', '#a5f0b5', '#ffe08a']
 
-function MemberLabel({ member: { name, side, ready, playing, rating }, host, teams }: { member: LobbyMember; host: boolean; teams: boolean }) {
+type Team = { name: string; color: string }
+/** The team someone will be in, where not everybody in the lobby is in the same one. */
+function teamOf({ mode, open, members }: LobbyInfo, member: LobbyMember): Team | null {
+  const { teams, teamSize } = MODES[mode]
+  if (teams === 2) return open ? null : SIDES[member.side]
+  if (teamSize === 1 || members.length <= teamSize) return null
+  // The server splits them up in the same way, see matchmaker.ts
+  const team = Math.floor(members.indexOf(member) / teamSize)
+  return { name: `Team ${team + 1}`, color: TEAM_COLORS[team] }
+}
+
+function MemberLabel({ member: { name, ready, playing, rating }, host, team }: { member: LobbyMember; host: boolean; team: Team | null }) {
   const state = playing ? 'In a match' : host ? 'Host' : ready ? 'Ready' : 'Not ready'
   return (
     <div className="on-scene max-w-full text-center leading-tight">
       <p className="flex items-center justify-center gap-1.5 text-lg font-bold"><RankBadge rating={rating} /><span className="truncate">{name}</span></p>
       <p className={`text-sm font-semibold ${ready ? 'text-[#7df0a0]' : ''}`}>
         {state}
-        {teams && <span style={{ color: SIDES[side].color }}> / {SIDES[side].name}</span>}
+        {team && <span style={{ color: team.color }}> / {team.name}</span>}
       </p>
     </div>
   )
@@ -528,43 +541,66 @@ function PlayBar({ ref }: { ref: React.Ref<HTMLElement> }) {
   )
 }
 
+/** One tile for each kind of match. Which size of battleground it is, you choose above them. */
+const TILES: ModeId[] = ['1v1', '2v2', '4v4', 'battleground']
+const isBattleground = (mode: ModeId) => MODES[mode].teams > 2
+
 function Modes({ editable }: { editable: boolean }) {
   const lobby = useGame((state) => state.lobby)!
-  const { mode, open } = lobby
+  const { mode, open, members } = lobby
+  const { description, teams }: Mode = MODES[mode]
+  const choose = (mode: ModeId, open: boolean) => {
+    audio.click()
+    online.setup(mode, open)
+  }
+  // The smallest battleground in which everybody here is in the same team
+  const fitting = BATTLEGROUNDS.find((id) => MODES[id].teamSize >= members.length) ?? 'squad'
   return (
     <>
-      <div role="radiogroup" aria-label="Kind of match" className={`mb-1.5 flex gap-1.5 ${editable ? 'pointer-events-auto' : ''}`}>
-        {[true, false].map((ranked) => (
-          <label key={String(ranked)} className={`cut flex min-h-9 items-center px-4 font-semibold has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 ${open === ranked ? 'bg-white text-ink' : editable ? 'cursor-pointer bg-ink/80 hover:bg-slate-700' : 'hidden'}`}>
-            <input type="radio" name="kind" className="sr-only" disabled={!editable} checked={open === ranked} onChange={() => {
-              audio.click()
-              online.setup(mode, ranked)
-            }} />
-            {ranked ? 'Ranked' : 'Custom'}
-          </label>
-        ))}
+      <div className={`mb-1.5 flex flex-wrap gap-x-4 gap-y-1.5 ${editable ? 'pointer-events-auto' : ''}`}>
+        <Choice label="Kind of match" editable={editable} chosen={open} options={[[true, 'Ranked'], [false, 'Custom']]} onChoose={(open) => choose(mode, open)} />
+        {isBattleground(mode) && (
+          <Choice label="Size of the teams" editable={editable} chosen={mode} options={BATTLEGROUNDS.map((id) => [id, MODES[id].size])} onChoose={(mode) => choose(mode, open)} />
+        )}
       </div>
-      <div role="radiogroup" aria-label="Mode" className={`grid max-w-4xl gap-1.5 roomy:gap-2.5 ${editable ? 'grid-cols-[1fr_1fr_1fr_1.7fr]' : 'grid-cols-[12rem]'}`}>
-        {(Object.keys(MODES) as ModeId[]).map((id) => (
-          <label key={id} className={`cut group pointer-events-auto relative isolate flex h-14 items-end overflow-hidden bg-ink p-2 has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 flat:h-11 roomy:h-26 roomy:p-3 ${mode === id ? '' : editable ? 'cursor-pointer' : 'hidden'}`}>
-            <img src={`/modes/${id}.webp`} alt="" className={`absolute inset-0 -z-10 size-full object-cover transition duration-300 ${mode === id ? 'scale-105' : 'brightness-[0.55] saturate-50 group-hover:scale-105 group-hover:brightness-90 group-hover:saturate-100'}`} />
-            <span className={`absolute inset-0 -z-10 bg-linear-to-t from-ink/90 to-transparent to-75% ${mode === id ? 'shadow-[inset_0_-4px_var(--color-sun)]' : ''}`} />
-            <input type="radio" name="mode" className="sr-only" disabled={!editable} checked={mode === id} onChange={() => {
-              audio.click()
-              online.setup(id, open)
-            }} />
-            <span className={`text-xs leading-tight sm:text-base roomy:text-2xl ${mode === id ? 'text-sun' : ''}`}>{MODES[id].name}</span>
-          </label>
-        ))}
+      <div role="radiogroup" aria-label="Mode" className={`grid max-w-4xl gap-1.5 roomy:gap-2.5 ${editable ? 'grid-cols-[1fr_1fr_1fr_1.7fr] flat:grid-cols-[1fr_1fr_1fr_2.2fr]' : 'grid-cols-[12rem] roomy:grid-cols-[16rem]'}`}>
+        {TILES.map((id) => {
+          const chosen = id === mode || (isBattleground(id) && isBattleground(mode))
+          return (
+            <label key={id} className={`cut group pointer-events-auto relative isolate flex h-14 items-end overflow-hidden bg-ink p-2 has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 flat:h-11 roomy:h-26 roomy:p-3 ${chosen ? '' : editable ? 'cursor-pointer' : 'hidden'}`}>
+              <img src={`/modes/${id}.webp`} alt="" className={`absolute inset-0 -z-10 size-full object-cover transition duration-300 ${chosen ? 'scale-105' : 'brightness-[0.55] saturate-50 group-hover:scale-105 group-hover:brightness-90 group-hover:saturate-100'}`} />
+              <span className={`absolute inset-0 -z-10 bg-linear-to-t from-ink/90 to-transparent to-75% ${chosen ? 'shadow-[inset_0_-4px_var(--color-sun)]' : ''}`} />
+              <input type="radio" name="mode" className="sr-only" disabled={!editable} checked={chosen} onChange={() => choose(isBattleground(id) ? fitting : id, open)} />
+              <span className={`text-xs leading-tight sm:text-base flat:text-xs roomy:text-2xl ${chosen ? 'text-sun' : ''}`}>
+                {isBattleground(id) && !chosen && <span className="block text-sm text-white tight:hidden">{BATTLEGROUNDS.map((id) => MODES[id].size).join(', ')}</span>}
+                {MODES[id].name}
+              </span>
+            </label>
+          )
+        })}
       </div>
       <p className="on-scene mt-2 text-sm">
-        {MODES[mode].description}{' '}
-        {open ? 'Against other players.' : MODES[mode].teams === 2 ? 'Play against your friends.' : 'Just your lobby and bots.'}
+        {/* No room for it under two rows of buttons */}
+        <span className={isBattleground(mode) ? 'flat:hidden' : ''}>{description} </span>
+        {open ? 'Against other players.' : teams === 2 ? 'Play against your friends.' : 'Just your lobby and bots.'}
       </p>
-      {!open && MODES[mode].teams === 2 && <Teams />}
+      {!open && teams === 2 && <Teams />}
     </>
   )
 }
+
+type ChoiceProps<T> = { label: string; editable: boolean; chosen: T; options: [value: T, text: string][]; onChoose: (value: T) => void }
+/** A row of which one is chosen. That is the only one to see if you can't change it. */
+const Choice = <T extends string | boolean>({ label, editable, chosen, options, onChoose }: ChoiceProps<T>) => (
+  <div role="radiogroup" aria-label={label} className="flex gap-1.5">
+    {options.map(([value, text]) => (
+      <label key={text} className={`cut flex min-h-9 items-center px-4 font-semibold has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 ${value === chosen ? 'bg-white text-ink' : editable ? 'cursor-pointer bg-ink/80 hover:bg-slate-700' : 'hidden'}`}>
+        <input type="radio" name={label} className="sr-only" disabled={!editable} checked={value === chosen} onChange={() => onChoose(value)} />
+        {text}
+      </label>
+    ))}
+  </div>
+)
 
 /** Who plays against whom in a custom game. Press a name to put them on the other team. */
 function Teams() {

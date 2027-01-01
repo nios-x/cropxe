@@ -22,11 +22,21 @@ const CLOAK_SIGHT = 4
 const POWER_CHANCE = 0.002 // per tick, while fighting
 const ATTACKERS = 2 // bots that go for the same player at once
 const ENOUGH_GUNS = 3
+const CLOSE = 7 // how near to the one they follow bots walk around in a battleground with teams
+const TOO_FAR = 30 // from here they come back before they look for enemies or more things
 const KNIFE_FIGHT = 5 // how close someone has to be to go for them with a knife
 
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
 const feet = ({ eye, body }: Player) => ({ x: eye.x, y: eye.y - body.eyeHeight, z: eye.z })
 const between = (low: number, high: number) => low + Math.random() * (high - low)
+
+/** A place to stand near someone, or below them while they are still in the air. */
+function beside(player: Player) {
+  const { x, y, z } = feet(player)
+  const angle = Math.random() * Math.PI * 2
+  const distance = CLOSE * Math.sqrt(Math.random())
+  return { x: x + Math.cos(angle) * distance, y: player.body.dropping ? 0 : y, z: z + Math.sin(angle) * distance }
+}
 
 const gunsOf = ({ guns }: Player) => [...WEAPONS.keys()].filter((weapon) => hasGun(guns, weapon))
 
@@ -216,9 +226,12 @@ export class Bot {
     const { nav, zone } = room
     const from = nav.nearest(me.eye.x, me.eye.z, feet(me).y)
     if (from < 0) return
-    let goal = this.weapon === MELEE ? null : this.suspect
+    const armed = this.weapon !== MELEE
+    const leader = this.leader(room, me)
+    const lost = leader && armed && leader.eye.distanceTo(me.eye) > TOO_FAR
+    let goal = armed && !lost ? this.suspect : null
     this.suspect = null
-    if (!goal && !unsafe) goal = this.findLoot(room, me)
+    if (!goal && !unsafe) goal = (lost ? null : this.findLoot(room, me)) ?? (leader && beside(leader))
     if (!goal || unsafe) {
       // Somewhere in the next circle, no further than a short walk unless the zone is coming
       const angle = Math.random() * Math.PI * 2
@@ -227,6 +240,14 @@ export class Bot {
     }
     const to = nav.nearest(goal.x, goal.z, goal.y)
     if (to >= 0) this.path = nav.path(from, to).slice(0, unsafe ? 60 : 25)
+  }
+
+  /** Whom to stay with in a battleground with teams: a person, or else the first bot, who goes their own way. */
+  private leader(room: Room, me: Player) {
+    if (room.mode.teams === 2) return null
+    const team = room.players.filter(({ alive, team }) => alive && team === me.team)
+    const leader = team.find(({ bot }) => !bot) ?? team[0]
+    return leader === me ? null : leader
   }
 
   /** The nearest thing on the ground worth walking to. */
