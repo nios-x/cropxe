@@ -33,7 +33,10 @@
       .wordmark { display: block; font-family: 'Dune Rise', sans-serif; line-height: 1; white-space: nowrap; -webkit-text-stroke: 0.018em; }
       .loading > .wordmark { position: absolute; left: 6vw; top: 44%; font-size: 9vw; translate: 0 -50%; }
       @media (max-aspect-ratio: 1) {
-        .loading > .wordmark { top: auto; bottom: 12.5rem; font-size: 18vw; translate: none; }
+        .loading > .wordmark { top: auto; bottom: 17rem; font-size: 18vw; translate: none; }
+      }
+      @media (min-aspect-ratio: 1) and (max-height: 30rem) {
+        .loading > .wordmark { top: 28%; }
       }
     </style>
   </head>
