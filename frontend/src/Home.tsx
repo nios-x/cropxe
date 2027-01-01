@@ -100,30 +100,49 @@ const TIPS = isTouch
 /** Places on the island. The first one is also in index.html. */
 const SCENES = ['/loading.webp', '/loading-2.webp', '/loading-3.webp']
 
-/** Covers everything until the island is there. index.html shows the same picture even earlier. */
+/** The server sleeps when nobody plays, and takes about a minute to wake up. In seconds: how quickly the
+ * bar moves meanwhile, when to say what the wait is for, and when to offer something else to do. */
+const WAKING = { pace: 20, explain: 4, late: 90 }
+
+/** Covers everything until the island and the game server are there, and again whenever the server is gone.
+ * index.html shows the same picture even earlier. */
 function Loading() {
+  const connected = useGame((state) => state.lobby !== null)
+  const done = useGame((state) => state.ready) && connected
+  const [gone, setGone] = useState(done)
+  // Not for the island: that also loads again for another graphics quality, while you look at the settings
+  if (gone && !connected) setGone(false)
+  return gone ? null : <LoadingScreen done={done} onGone={() => setGone(true)} />
+}
+
+function LoadingScreen({ done, onGone }: { done: boolean; onGone: () => void }) {
   const ready = useGame((state) => state.ready)
+  const connected = useGame((state) => state.lobby !== null)
   const loaded = useDownloaded()
-  const [gone, setGone] = useState(ready)
-  const [tip, setTip] = useState(() => Math.floor(Math.random() * TIPS.length))
-  const [turn, setTurn] = useState(0)
+  const [firstTip] = useState(() => Math.floor(Math.random() * TIPS.length))
+  const [seconds, setSeconds] = useState(0)
   const [scenes, setScenes] = useState([SCENES[0]])
   // More files turn up while the first ones load, but the bar never goes back
   const [furthest, setFurthest] = useState(0)
   // Drawing everything for the first time takes a moment too
-  const progress = ready ? 100 : loaded * 92
+  const island = ready ? 1 : loaded * 0.92
+  // Nobody knows how long the server still needs, so this part gets slower and never quite finishes
+  const server = connected ? 1 : 0.6 + 0.39 * (1 - Math.exp(-seconds / WAKING.pace))
+  const progress = 100 * island * server
   if (progress > furthest) setFurthest(progress)
   useEffect(() => {
-    if (gone) return
-    const timer = setInterval(() => {
-      setTip((tip) => (tip + 1) % TIPS.length)
-      setTurn((turn) => turn + 1)
-    }, 5000)
+    if (done) return
+    const timer = setInterval(() => setSeconds((before) => before + 1), 1000)
     return () => clearInterval(timer)
-  }, [gone])
-  if (gone) return null
+  }, [done])
+  const turn = Math.floor(seconds / 5)
+  const step = !ready ? (loaded < 1 ? 'Loading the island' : 'Preparing the island')
+    : connected ? 'Ready'
+    : seconds < WAKING.explain ? 'Connecting to the server'
+    : seconds < WAKING.late ? 'Waking up the server. This can take a minute.'
+    : 'The server needs longer than usual. Still trying.'
   return (
-    <div className={`loading z-50 transition-opacity duration-500 ${ready ? 'opacity-0' : 'pointer-events-auto'}`} onTransitionEnd={(e) => e.target === e.currentTarget && setGone(true)}>
+    <div className={`loading z-50 transition-opacity duration-500 ${done ? 'opacity-0' : 'pointer-events-auto'}`} onTransitionEnd={(e) => done && e.target === e.currentTarget && onGone()}>
       {SCENES.map((src, i) => (
         <img
           key={src}
@@ -139,13 +158,18 @@ function Loading() {
       ))}
       <div className="shade" />
       <Wordmark className="" />
-      <div role="status" className="absolute inset-x-[6vw] bottom-6 roomy:bottom-10">
+      <div className="absolute inset-x-[6vw] bottom-6 roomy:bottom-10">
         <Creator className="mb-3 text-sm roomy:text-base" />
         <div className="flex items-end justify-between gap-6">
-          <p className="min-h-[2lh] max-w-xl content-end text-balance text-base roomy:text-lg">{TIPS[tip]}</p>
+          <p className="min-h-[2lh] max-w-xl content-end text-balance text-base roomy:text-lg">{TIPS[(firstTip + turn) % TIPS.length]}</p>
           <p className="text-4xl font-bold leading-none tabular-nums roomy:text-6xl">{Math.round(furthest)}</p>
         </div>
         <div className="mt-3 h-1.5 bg-white/20"><div className="h-full bg-sun transition-[width] duration-300" style={{ width: `${furthest}%` }} /></div>
+        <div className="mt-2 flex min-h-11 items-center justify-between gap-4 max-sm:min-h-15">
+          <p role="status" className="text-sm text-slate-200 max-sm:text-xs roomy:text-base">{step}</p>
+          {/* Otherwise there would be nothing to do while the server is really down */}
+          {ready && !connected && seconds >= WAKING.explain && <Button className="shrink-0" onClick={practise}>Practice</Button>}
+        </div>
       </div>
     </div>
   )
@@ -461,7 +485,8 @@ function Notices() {
   const invites = useGame((state) => state.invites)
   const notices = useGame((state) => state.notices)
   return (
-    <div role="status" className="absolute inset-x-0 top-2 z-20 flex flex-col items-center gap-2 px-3">
+    // Also above the loading screen, which comes back when the connection is lost
+    <div role="status" className="absolute inset-x-0 top-2 z-60 flex flex-col items-center gap-2 px-3">
       {invites.map(({ from, code }) => (
         <div key={code} className="cut pointer-events-auto flex max-w-full items-center gap-2 bg-white py-1.5 pl-4 pr-1.5 text-ink">
           <p><b>{from}</b> invites you to play</p>
@@ -493,9 +518,7 @@ function PlayBar({ ref }: { ref: React.Ref<HTMLElement> }) {
             {progress < 100 ? 'Loading the island' : 'Preparing the island'}
             <div className="mt-2 h-1.5 bg-white/25"><div className="h-full bg-sun transition-[width]" style={{ width: `${progress}%` }} /></div>
           </div>
-        ) : lobby ? <Modes editable={host && !lobby.searching} /> : (
-          <p role="status" className="on-scene max-w-md text-lg">Can’t reach the game server. Trying again every few seconds. You can practise in the meantime.</p>
-        )}
+        ) : lobby && <Modes editable={host && !lobby.searching} />}
       </div>
       <div className="flex shrink-0 items-stretch gap-2">
         {!lobby?.searching && <Button disabled={!ready} className="max-sm:order-2" onClick={practise}>Practice</Button>}
