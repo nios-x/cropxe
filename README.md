@@ -12,7 +12,7 @@ other people or with friends.
 | Mode | |
 | --- | --- |
 | **1v1, 2v2, 4v4** | First team to win 3 rounds. You start with every gun and 3 gloo walls. |
-| **Battleground** | Drop in by parachute with only a knife, find guns, and be the last of 20 standing. |
+| **Battleground** | Drop in by parachute with only a knife, find guns, and be the last of 20 standing. Play it solo, as a duo (10 teams of 2) or as a squad (5 teams of 4). |
 
 In every mode a zone closes in, so nobody can hide for long. Bots fill the empty places if there
 aren't enough people. Ranked matches count towards your rank and the leaderboard; in a custom game you

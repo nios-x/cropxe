@@ -3,7 +3,9 @@ import { audio } from './audio'
 import { Daily } from './Daily'
 import { online } from './online'
 import { MODES } from './shared/modes'
+import type { Standing } from './shared/protocol'
 import { game, useGame } from './store'
+import { ENEMY, FRIEND } from './teamColors'
 import { RankProgress } from './Rank'
 import { Button } from './ui'
 
@@ -19,12 +21,18 @@ export function Results() {
 
   if (!results) return null
   const { standings, you, team, mode } = results
-  const solo = MODES[mode].teams > 2
-  const place = standings.findIndex(({ id }) => id === you) + 1
+  const { teams, teamSize } = MODES[mode]
+  const battleground = teams > 2
+  const colorOf = (player: Standing) => {
+    if (player.id === you || (battleground && player.team !== team)) return undefined
+    return player.team === team ? FRIEND : ENEMY
+  }
+  /** Everybody in a team is listed together, under the place of the team. */
+  const startsTeam = (i: number) => standings[i].team !== standings[i - 1]?.team
   return (
     <div className="absolute inset-0 grid place-items-center bg-ink/40 p-2">
       <div className="flex max-h-[calc(100dvh-1rem)] w-[34rem] max-w-full flex-col gap-5 bg-ink/95 p-7 max-sm:p-4">
-        <h1 className="text-4xl font-bold max-sm:text-2xl">{won ? 'You win' : solo ? `You placed #${place}` : 'You lose'}</h1>
+        <h1 className="text-4xl font-bold max-sm:text-2xl">{won ? 'You win' : battleground ? `${teamSize > 1 ? 'Your team' : 'You'} placed #${standings.find(({ id }) => id === you)?.place}` : 'You lose'}</h1>
         {rated && <RankProgress rating={rated.after} before={rated.before} />}
         {me && (
           <p className="-mt-2 flex items-center gap-3">
@@ -38,7 +46,7 @@ export function Results() {
           <table className="w-full text-left text-sm">
             <thead className="text-slate-300">
               <tr>
-                {solo && <th className="py-1 pr-3 font-normal">Place</th>}
+                {battleground && <th className="py-1 pr-3 font-normal">Place</th>}
                 <th className="py-1 font-normal">Player</th>
                 <th className="py-1 text-right font-normal">Kills</th>
                 <th className="py-1 text-right font-normal">Damage</th>
@@ -46,9 +54,9 @@ export function Results() {
             </thead>
             <tbody>
               {standings.map((player, i) => (
-                <tr key={player.id} className={player.id === you ? 'bg-sky-500/25 font-bold' : ''}>
-                  {solo && <td className="py-1 pl-1 pr-3">{i + 1}</td>}
-                  <td className="py-1 pl-1" style={{ color: solo || player.id === you ? undefined : player.team === team ? '#7fd0ff' : '#ff8a7f' }}>
+                <tr key={player.id} className={`${player.id === you ? 'bg-sky-500/25 font-bold' : ''} ${teamSize > 1 && battleground && startsTeam(i) ? 'border-t border-white/20' : ''}`}>
+                  {battleground && <td className="py-1 pl-1 pr-3">{startsTeam(i) && player.place}</td>}
+                  <td className="py-1 pl-1" style={{ color: colorOf(player) }}>
                     {player.name}{player.bot && <span className="text-slate-400"> (bot)</span>}
                   </td>
                   <td className="py-1 text-right tabular-nums">{player.kills}</td>

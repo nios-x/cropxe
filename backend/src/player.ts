@@ -60,7 +60,7 @@ export class Player {
   arcTimer = 0
   kills = 0
   damage = 0
-  /** Final position in the last round played; 1 is best. */
+  /** Final position of the team in the last round played; 1 is best. */
   place = 1
 
   /** Kills with a shot to the head, uses of a jump pad, and barrels blown up. */
